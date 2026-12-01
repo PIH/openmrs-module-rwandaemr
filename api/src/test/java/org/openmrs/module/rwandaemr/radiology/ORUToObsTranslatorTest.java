@@ -231,6 +231,75 @@ public class ORUToObsTranslatorTest extends BaseHL7TranslatorTest {
         assertThat(accessionBefore.getVoided(), equalTo(false));
     }
 
+    private static final String FINAL_STATUS_AND_DATE = "|F|20250520215924||20250520220127|";
+
+    /**
+     * Records the final report of the sample message, as saved, so that later messages update it
+     */
+    private Obs recordFinalReport() throws Exception {
+        oruToObsTranslator.fromORU_R01(IOUtils.resourceToString("/orur01-example-1-final.txt", StandardCharsets.UTF_8));
+        Obs reportGroup = rwandaEmrService.getEncounters().get(1).getObsAtTopLevel(false).iterator().next();
+        int obsId = 100;
+        reportGroup.setObsId(obsId++);
+        for (Obs member : reportGroup.getGroupMembers()) {
+            member.setObsId(obsId++);
+        }
+        rwandaEmrService.addObsForOrder(testOrder, reportGroup);
+        rwandaEmrService.getEncounters().clear();
+        return reportGroup;
+    }
+
+    private String finalMessage(String statusAndDate, String reportText) throws Exception {
+        String message = IOUtils.resourceToString("/orur01-example-1-final.txt", StandardCharsets.UTF_8);
+        assertThat(message, containsString(FINAL_STATUS_AND_DATE));
+        message = message.replace(FINAL_STATUS_AND_DATE, statusAndDate);
+        return reportText == null ? message : message.replaceFirst("(OBX\\|1\\|TX\\|[^|]*\\|\\|)[^|]*", "$1" + reportText);
+    }
+
+    @Test
+    public void shouldIgnoreAReportMessageOlderThanTheRecordedReport() throws Exception {
+        Obs reportGroup = recordFinalReport();
+        String recordedText = getObs(reportGroup, radiologyReportComments).getValueText();
+
+        oruToObsTranslator.fromORU_R01(finalMessage("|F|20250520215924||20250520210000|", "AN OLDER READING"));
+
+        assertThat(getObs(reportGroup, radiologyReportComments).getValueText(), equalTo(recordedText));
+        assertThat(getObs(reportGroup, radiologyReportType).getValueCoded(), equalTo(finalConcept));
+    }
+
+    @Test
+    public void shouldNotReplaceAFinalReportWithAPreliminaryOne() throws Exception {
+        Obs reportGroup = recordFinalReport();
+        String recordedText = getObs(reportGroup, radiologyReportComments).getValueText();
+
+        oruToObsTranslator.fromORU_R01(finalMessage("|R|20250520215924||20250520220127|", "A PRELIMINARY READING"));
+
+        assertThat(getObs(reportGroup, radiologyReportComments).getValueText(), equalTo(recordedText));
+        assertThat(getObs(reportGroup, radiologyReportType).getValueCoded(), equalTo(finalConcept));
+    }
+
+    @Test
+    public void shouldKeepACorrectionWhenTheCorrectedReportIsSentAgain() throws Exception {
+        Obs reportGroup = recordFinalReport();
+        String correction = finalMessage("|F|20250520215924||20250521080000|", "CORRECTED READING");
+        oruToObsTranslator.fromORU_R01(correction);
+        assertThat(getObs(reportGroup, radiologyReportType).getValueCoded(), equalTo(correctionConcept));
+
+        oruToObsTranslator.fromORU_R01(correction);
+
+        assertThat(getObs(reportGroup, radiologyReportComments).getValueText(), equalTo("CORRECTED READING"));
+        assertThat(getObs(reportGroup, radiologyReportType).getValueCoded(), equalTo(correctionConcept));
+    }
+
+    @Test
+    public void shouldKeepParagraphBreaksAndJoinPagesWithANewLine() throws Exception {
+        oruToObsTranslator.fromORU_R01(finalMessage(FINAL_STATUS_AND_DATE, "FINDINGS~~IMPRESSION")
+                .replace("\rOBX|2|RP|", "\rOBX|2|TX|36657-5^X-RAY, FOOT||SECOND PAGE\rOBX|3|RP|"));
+
+        Obs reportGroup = rwandaEmrService.getEncounters().get(1).getObsAtTopLevel(false).iterator().next();
+        assertThat(getObs(reportGroup, radiologyReportComments).getValueText(), equalTo("FINDINGS\n\nIMPRESSION\nSECOND PAGE"));
+    }
+
     @Test
     public void shouldExtractTheViewerAddressFromTheReferencePointer() {
         assertThat(HL7Utils.getViewerUrl("^https://pacs/viewer?a=1&b=2"), equalTo("https://pacs/viewer?a=1&b=2"));
