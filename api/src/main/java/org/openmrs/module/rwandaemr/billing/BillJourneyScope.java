@@ -4,7 +4,7 @@ import org.openmrs.Encounter;
 import org.openmrs.Visit;
 import org.openmrs.module.mohbilling.model.Admission;
 import org.openmrs.module.mohbilling.model.GlobalBill;
-import org.openmrs.module.rwandaemr.billing.verification.BillVerificationService;
+import org.openmrs.module.mohbilling.service.BillVerificationService;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;

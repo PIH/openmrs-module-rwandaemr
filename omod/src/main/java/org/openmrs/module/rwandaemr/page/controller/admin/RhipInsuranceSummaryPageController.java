@@ -2,8 +2,8 @@ package org.openmrs.module.rwandaemr.page.controller.admin;
 
 import org.apache.commons.lang3.StringUtils;
 import org.openmrs.module.appui.UiSessionContext;
-import org.openmrs.module.rwandaemr.billing.InsuranceFilterOptions;
-import org.openmrs.module.rwandaemr.billing.summary.RhipInsuranceSummaryService;
+import org.openmrs.module.mohbilling.businesslogic.InsuranceFilterOptions;
+import org.openmrs.module.mohbilling.service.InsuranceSummaryService;
 import org.openmrs.module.uicommons.UiCommonsConstants;
 import org.openmrs.ui.framework.UiUtils;
 import org.openmrs.ui.framework.annotation.SpringBean;
@@ -24,7 +24,7 @@ public class RhipInsuranceSummaryPageController {
 	static final String DATE_PATTERN = "yyyy-MM-dd";
 
 	public String get(PageModel model, UiUtils ui, UiSessionContext sessionContext,
-	                  @SpringBean RhipInsuranceSummaryService summaryService,
+	                  @SpringBean InsuranceSummaryService summaryService,
 	                  @RequestParam(value = "startDate", required = false) String startDateParam,
 	                  @RequestParam(value = "endDate", required = false) String endDateParam,
 	                  @RequestParam(value = "insuranceId", required = false) String insuranceIdParam) {
@@ -35,7 +35,7 @@ public class RhipInsuranceSummaryPageController {
 		}
 		Period period = Period.of(startDateParam, endDateParam);
 		String insuranceId = selectedInsurance(insuranceIdParam, summaryService);
-		RhipInsuranceSummaryService.Summary summary = summaryService.getSummary(period.start, period.end, insuranceId);
+		InsuranceSummaryService.Summary summary = summaryService.getSummary(period.start, period.end, insuranceId);
 
 		if (summary.isLimited() && summary.getInsuranceOptions().isEmpty()) {
 			sessionContext.getSession().setAttribute(UiCommonsConstants.SESSION_ATTRIBUTE_ERROR_MESSAGE,
@@ -56,7 +56,7 @@ public class RhipInsuranceSummaryPageController {
 	 * @return the value of the insurance chosen (an insurance id, or category:MUTUELLE) if the user can see it, else
 	 * null for all those they can see
 	 */
-	public static String selectedInsurance(String insuranceIdParam, RhipInsuranceSummaryService summaryService) {
+	public static String selectedInsurance(String insuranceIdParam, InsuranceSummaryService summaryService) {
 		InsuranceFilterOptions.Option option = InsuranceFilterOptions.find(summaryService.getFilterOptions(), insuranceIdParam);
 		return option == null ? null : option.getValue();
 	}

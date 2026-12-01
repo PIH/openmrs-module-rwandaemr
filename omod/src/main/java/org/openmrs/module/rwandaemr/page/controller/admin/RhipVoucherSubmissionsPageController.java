@@ -26,18 +26,18 @@ import org.openmrs.module.rwandaemr.paymentclearance.PaymentClearanceLogEntry;
 import org.openmrs.module.rwandaemr.paymentclearance.PaymentClearanceLogRepository;
 import org.openmrs.module.rwandaemr.paymentclearance.PaymentClearanceResult;
 import org.openmrs.module.rwandaemr.paymentclearance.PaymentClearanceService;
-import org.openmrs.module.rwandaemr.billing.verification.BillItemVerification;
-import org.openmrs.module.rwandaemr.billing.verification.BillItemVerificationStatus;
+import org.openmrs.module.mohbilling.model.BillItemVerification;
+import org.openmrs.module.mohbilling.model.BillItemVerificationStatus;
 import org.openmrs.module.rwandaemr.billing.BillItemGroups;
 import org.openmrs.module.rwandaemr.billing.BillJourneyScope;
 import org.openmrs.module.rwandaemr.billing.VisitTransferLookup;
 import org.openmrs.module.rwandaemr.billing.VisitTransfers;
-import org.openmrs.module.rwandaemr.billing.InsuranceFilterOptions;
-import org.openmrs.module.rwandaemr.billing.verification.BillVerificationService;
-import org.openmrs.module.rwandaemr.billing.verification.BillVerificationStage;
-import org.openmrs.module.rwandaemr.billing.verification.BulkSendResult;
-import org.openmrs.module.rwandaemr.billing.verification.VerificationReason;
-import org.openmrs.module.rwandaemr.billing.verification.VerificationScope;
+import org.openmrs.module.mohbilling.businesslogic.InsuranceFilterOptions;
+import org.openmrs.module.mohbilling.service.BillVerificationService;
+import org.openmrs.module.mohbilling.model.BillVerificationStage;
+import org.openmrs.module.mohbilling.model.BillVerificationBulkResult;
+import org.openmrs.module.mohbilling.model.BillVerificationReason;
+import org.openmrs.module.mohbilling.model.BillVerificationScope;
 import org.openmrs.module.uicommons.UiCommonsConstants;
 import org.openmrs.ui.framework.UiUtils;
 import org.openmrs.ui.framework.annotation.SpringBean;
@@ -170,8 +170,8 @@ public class RhipVoucherSubmissionsPageController {
 		}
 
 		// Facility staff can send every bill of the period whose items they have all decided to the insurer at once
-		BulkSendResult bulkSend = null;
-		BulkSendResult insurerBulk = null;
+		BillVerificationBulkResult bulkSend = null;
+		BillVerificationBulkResult insurerBulk = null;
 		boolean facilityBulk = Context.hasPrivilege(BillVerificationService.PRIVILEGE_FACILITY);
 		boolean insurerBulkAllowed = Context.hasPrivilege(BillVerificationService.PRIVILEGE_INSURER);
 		if ((facilityBulk || insurerBulkAllowed) && totalCount > 0) {
@@ -270,7 +270,7 @@ public class RhipVoucherSubmissionsPageController {
 			try {
 				RhipVoucherSubmissionSearchCriteria criteria = buildPeriodCriteria(dateType, defaultIfBlank(dischargeStartDate, dischargeDate),
 						dischargeEndDate, status, insuranceId, query, verificationService);
-				BulkSendResult result = verificationService.sendAllToInsurer(billingService.getRhipVoucherSubmissionGlobalBillIds(criteria));
+				BillVerificationBulkResult result = verificationService.sendAllToInsurer(billingService.getRhipVoucherSubmissionGlobalBillIds(criteria));
 				StringBuilder message = new StringBuilder();
 				message.append(result.getSentToInsurer()).append(result.getSentToInsurer() == 1 ? " bill sent" : " bills sent").append(" to the insurer");
 				if (result.getClosed() > 0) {
@@ -294,7 +294,7 @@ public class RhipVoucherSubmissionsPageController {
 			try {
 				RhipVoucherSubmissionSearchCriteria criteria = buildPeriodCriteria(dateType, defaultIfBlank(dischargeStartDate, dischargeDate),
 						dischargeEndDate, status, insuranceId, query, verificationService);
-				BulkSendResult result = verificationService.submitAllInsurerReviews(billingService.getRhipVoucherSubmissionGlobalBillIds(criteria));
+				BillVerificationBulkResult result = verificationService.submitAllInsurerReviews(billingService.getRhipVoucherSubmissionGlobalBillIds(criteria));
 				StringBuilder message = new StringBuilder();
 				int submitted = result.getSentToFacility() + result.getClosed();
 				message.append(submitted).append(submitted == 1 ? " review submitted" : " reviews submitted");
@@ -503,7 +503,7 @@ public class RhipVoucherSubmissionsPageController {
 		Map<Integer, Boolean> canAct = new HashMap<Integer, Boolean>();
 		// Only the bills of the insurances in rwandaemr.billVerification.insurances are verified
 		Map<Integer, Boolean> applies = new HashMap<Integer, Boolean>();
-		VerificationScope scope = verificationService.getScope();
+		BillVerificationScope scope = verificationService.getScope();
 		for (GlobalBill globalBill : globalBills == null ? Collections.<GlobalBill>emptyList() : globalBills) {
 			Integer globalBillId = globalBill.getGlobalBillId();
 			BillVerificationStage stage = stages.get(globalBillId);
@@ -521,8 +521,8 @@ public class RhipVoucherSubmissionsPageController {
 		model.addAttribute("verificationApplies", applies);
 		// The audit trail itself is read when it is opened
 		model.addAttribute("verificationEventCounts", verificationService.getEventCounts(globalBillIds));
-		model.addAttribute("rejectionReasons", verificationService.getReasons(VerificationReason.Type.REJECTION));
-		model.addAttribute("disputeReasons", verificationService.getReasons(VerificationReason.Type.DISPUTE));
+		model.addAttribute("rejectionReasons", verificationService.getReasons(BillVerificationReason.Type.REJECTION));
+		model.addAttribute("disputeReasons", verificationService.getReasons(BillVerificationReason.Type.DISPUTE));
 		model.addAttribute("pendingItemStatus", BillItemVerificationStatus.PENDING);
 	}
 

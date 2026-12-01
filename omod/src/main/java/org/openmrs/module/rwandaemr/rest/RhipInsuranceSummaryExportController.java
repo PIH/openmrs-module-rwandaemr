@@ -1,8 +1,8 @@
 package org.openmrs.module.rwandaemr.rest;
 
 import org.openmrs.api.APIAuthenticationException;
-import org.openmrs.module.rwandaemr.billing.summary.InsuranceSummaryRow;
-import org.openmrs.module.rwandaemr.billing.summary.RhipInsuranceSummaryService;
+import org.openmrs.module.mohbilling.model.InsuranceSummaryRow;
+import org.openmrs.module.mohbilling.service.InsuranceSummaryService;
 import org.openmrs.module.rwandaemr.page.controller.admin.RhipInsuranceSummaryPageController;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -22,7 +22,7 @@ import java.math.BigDecimal;
 public class RhipInsuranceSummaryExportController {
 
 	@Autowired
-	RhipInsuranceSummaryService summaryService;
+	InsuranceSummaryService summaryService;
 
 	@RequestMapping(value = "/rest/v1/rwandaemr/rhipInsuranceSummary/export", method = RequestMethod.GET)
 	public void export(@RequestParam(value = "startDate", required = false) String startDate,
@@ -33,7 +33,7 @@ public class RhipInsuranceSummaryExportController {
 			throw new APIAuthenticationException("You do not have permission to view the RHIP insurance summary.");
 		}
 		RhipInsuranceSummaryPageController.Period period = RhipInsuranceSummaryPageController.Period.of(startDate, endDate);
-		RhipInsuranceSummaryService.Summary summary = summaryService.getSummary(period.start, period.end,
+		InsuranceSummaryService.Summary summary = summaryService.getSummary(period.start, period.end,
 				RhipInsuranceSummaryPageController.selectedInsurance(insuranceId, summaryService));
 
 		response.setContentType("text/csv; charset=UTF-8");

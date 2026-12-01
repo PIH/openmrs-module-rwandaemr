@@ -12,12 +12,12 @@ import org.openmrs.module.mohbilling.model.Consommation;
 import org.openmrs.module.mohbilling.model.GlobalBill;
 import org.openmrs.module.mohbilling.model.PatientServiceBill;
 import org.openmrs.module.rwandaemr.billing.BillJourneyScope;
-import org.openmrs.module.rwandaemr.billing.verification.BillItemVerification;
-import org.openmrs.module.rwandaemr.billing.verification.BillItemVerificationStatus;
-import org.openmrs.module.rwandaemr.billing.verification.BillVerificationService;
-import org.openmrs.module.rwandaemr.billing.verification.BillVerificationStage;
-import org.openmrs.module.rwandaemr.billing.verification.VerificationEvent;
-import org.openmrs.module.rwandaemr.billing.verification.VerificationReason;
+import org.openmrs.module.mohbilling.model.BillItemVerification;
+import org.openmrs.module.mohbilling.model.BillItemVerificationStatus;
+import org.openmrs.module.mohbilling.service.BillVerificationService;
+import org.openmrs.module.mohbilling.model.BillVerificationStage;
+import org.openmrs.module.mohbilling.model.BillVerificationEvent;
+import org.openmrs.module.mohbilling.model.BillVerificationReason;
 import org.openmrs.module.rwandaemr.page.controller.admin.RhipVoucherSubmissionsPageController;
 import org.openmrs.module.webservices.rest.SimpleObject;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -99,12 +99,12 @@ public class BillVerificationRestController {
 		if (!verificationService.appliesToBill(globalBillId)) {
 			throw new APIException("The bills of this insurance are not verified.");
 		}
-		List<VerificationEvent> events = new ArrayList<VerificationEvent>(verificationService.getEvents(globalBillId));
+		List<BillVerificationEvent> events = new ArrayList<BillVerificationEvent>(verificationService.getEvents(globalBillId));
 		Collections.reverse(events);
 		List<SimpleObject> ret = new ArrayList<SimpleObject>();
-		for (VerificationEvent event : events) {
+		for (BillVerificationEvent event : events) {
 			SimpleObject o = new SimpleObject();
-			o.put("date", event.getDate());
+			o.put("date", event.getDateCreated());
 			o.put("username", StringUtils.defaultString(event.getUsername()));
 			o.put("itemId", event.getPatientServiceBillId());
 			o.put("itemStatus", event.getItemStatus() == null ? "" : event.getItemStatus().getLabel());
@@ -206,9 +206,9 @@ public class BillVerificationRestController {
 		ret.put("eventCount", eventCount == null ? 0 : eventCount);
 		ret.put("items", items);
 		Map<String, List<SimpleObject>> reasons = new LinkedHashMap<String, List<SimpleObject>>();
-		for (VerificationReason.Type type : VerificationReason.Type.values()) {
+		for (BillVerificationReason.Type type : BillVerificationReason.Type.values()) {
 			List<SimpleObject> list = new ArrayList<SimpleObject>();
-			for (VerificationReason reason : verificationService.getReasons(type)) {
+			for (BillVerificationReason reason : verificationService.getReasons(type)) {
 				SimpleObject o = new SimpleObject();
 				o.put("id", reason.getReasonId());
 				o.put("name", reason.getName());
