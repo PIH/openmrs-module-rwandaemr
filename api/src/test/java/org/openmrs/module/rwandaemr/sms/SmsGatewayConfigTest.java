@@ -2,7 +2,6 @@ package org.openmrs.module.rwandaemr.sms;
 
 import org.junit.After;
 import org.junit.Test;
-import org.openmrs.module.rwandaemr.labnotification.LabNotificationConfig;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -20,13 +19,13 @@ public class SmsGatewayConfigTest {
 		clear(SmsGatewayConfig.CODING_PROPERTY);
 		clear(SmsGatewayConfig.DLR_URL_PROPERTY);
 		clear(SmsGatewayConfig.DLR_LEVEL_PROPERTY);
-		clear(LabNotificationConfig.INTOUCH_URL_PROPERTY);
-		clear(LabNotificationConfig.INTOUCH_USERNAME_PROPERTY);
-		clear(LabNotificationConfig.INTOUCH_PASSWORD_PROPERTY);
-		clear(LabNotificationConfig.INTOUCH_SENDER_PROPERTY);
-		clear(LabNotificationConfig.INTOUCH_CODING_PROPERTY);
-		clear(LabNotificationConfig.INTOUCH_DLR_URL_PROPERTY);
-		clear(LabNotificationConfig.INTOUCH_DLR_LEVEL_PROPERTY);
+		clear("rwandaemr.labNotification.intouch.url");
+		clear("rwandaemr.labNotification.intouch.username");
+		clear("rwandaemr.labNotification.intouch.password");
+		clear("rwandaemr.labNotification.intouch.sender");
+		clear("rwandaemr.labNotification.intouch.coding");
+		clear("rwandaemr.labNotification.intouch.dlrUrl");
+		clear("rwandaemr.labNotification.intouch.dlrLevel");
 	}
 
 	@Test
@@ -38,7 +37,7 @@ public class SmsGatewayConfigTest {
 		System.setProperty(SmsGatewayConfig.CODING_PROPERTY, "8");
 		System.setProperty(SmsGatewayConfig.DLR_URL_PROPERTY, "http://sms.example/dlr");
 		System.setProperty(SmsGatewayConfig.DLR_LEVEL_PROPERTY, "3");
-		System.setProperty(LabNotificationConfig.INTOUCH_USERNAME_PROPERTY, "legacy-user");
+		System.setProperty("rwandaemr.labNotification.intouch.username", "legacy-user");
 
 		assertEquals("http://sms.example/send", config.getIntouchUrl());
 		assertEquals("shared-user", config.getUsername());
@@ -52,10 +51,10 @@ public class SmsGatewayConfigTest {
 
 	@Test
 	public void shouldFallBackToLegacyLabNotificationProperties() {
-		System.setProperty(LabNotificationConfig.INTOUCH_URL_PROPERTY, "http://legacy.example/send");
-		System.setProperty(LabNotificationConfig.INTOUCH_USERNAME_PROPERTY, "legacy-user");
-		System.setProperty(LabNotificationConfig.INTOUCH_PASSWORD_PROPERTY, "legacy-password");
-		System.setProperty(LabNotificationConfig.INTOUCH_SENDER_PROPERTY, "LegacySender");
+		System.setProperty("rwandaemr.labNotification.intouch.url", "http://legacy.example/send");
+		System.setProperty("rwandaemr.labNotification.intouch.username", "legacy-user");
+		System.setProperty("rwandaemr.labNotification.intouch.password", "legacy-password");
+		System.setProperty("rwandaemr.labNotification.intouch.sender", "LegacySender");
 
 		assertEquals("http://legacy.example/send", config.getIntouchUrl());
 		assertEquals("legacy-user", config.getUsername());

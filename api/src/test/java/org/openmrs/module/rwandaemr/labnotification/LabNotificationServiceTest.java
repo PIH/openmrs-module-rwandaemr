@@ -24,7 +24,7 @@ public class LabNotificationServiceTest {
 	private LabNotificationService service(Order order) {
 		RwandaEmrService rwandaEmrService = mock(RwandaEmrService.class);
 		when(rwandaEmrService.getObsByOrder(order)).thenReturn(Collections.singletonList(new Obs()));
-		return new LabNotificationService(null, rwandaEmrService, null, null, null, null, null);
+		return new LabNotificationService(null, rwandaEmrService, null, null, null, null);
 	}
 
 	private Order order(Order.FulfillerStatus status) {

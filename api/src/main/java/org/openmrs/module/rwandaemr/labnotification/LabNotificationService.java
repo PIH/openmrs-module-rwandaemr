@@ -16,13 +16,13 @@ import org.openmrs.module.rbcmessaging.sms.SmsResult;
 import org.openmrs.module.rwandaemr.RwandaEmrConfig;
 import org.openmrs.module.rwandaemr.RwandaEmrService;
 import org.openmrs.module.rwandaemr.sms.SmsMessageFormatter;
+import org.openmrs.module.rwandaemr.sms.SmsResponse;
 import org.openmrs.module.pihapps.orders.LabOrderConfig;
 import org.openmrs.module.rwandaemr.labs.LabResultValidation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -43,7 +43,6 @@ public class LabNotificationService {
 	private final RwandaEmrService rwandaEmrService;
 	private final RwandaEmrConfig rwandaEmrConfig;
 	private final LabNotificationConfig config;
-	private final IntouchSmsClient smsClient;
 	private final LabNotificationLogRepository logRepository;
 	private final SmsMessageFormatter smsMessageFormatter;
 	private RBCMessagingService rbcMessagingService;
@@ -52,29 +51,14 @@ public class LabNotificationService {
 	                              @Autowired RwandaEmrService rwandaEmrService,
 	                              @Autowired RwandaEmrConfig rwandaEmrConfig,
 	                              @Autowired LabNotificationConfig config,
-	                              @Autowired IntouchSmsClient smsClient,
 	                              @Autowired LabNotificationLogRepository logRepository,
 	                              @Autowired SmsMessageFormatter smsMessageFormatter) {
 		this.orderService = orderService;
 		this.rwandaEmrService = rwandaEmrService;
 		this.rwandaEmrConfig = rwandaEmrConfig;
 		this.config = config;
-		this.smsClient = smsClient;
 		this.logRepository = logRepository;
 		this.smsMessageFormatter = smsMessageFormatter;
-	}
-
-	/**
-	 * Notifies the patient of a single lab order's results.
-	 * Same as {@link #notifyPatient(String, List, String, String, boolean)} with one order.
-	 */
-	public LabNotificationResult notifyPatient(String orderUuid, String phoneNumberOverride, String messageOverride,
-	                                           boolean force) {
-		checkConfigured();
-		if (StringUtils.isBlank(orderUuid)) {
-			throw new IllegalArgumentException("orderUuid is required");
-		}
-		return notifyPatient(null, Collections.singletonList(orderUuid), phoneNumberOverride, messageOverride, force);
 	}
 
 	/**
@@ -134,14 +118,14 @@ public class LabNotificationService {
 		String phoneNumber = normalizePhone(StringUtils.defaultIfBlank(phoneNumberOverride, getPatientPhoneNumber(patient)));
 		String message = StringUtils.defaultIfBlank(messageOverride, buildDefaultMessage(ordersToNotify, patient));
 		message = smsMessageFormatter.appendHospitalName(message, getOrderLocation(firstOrder));
-		IntouchSmsResponse smsResponse = sendSms(phoneNumber, message);
+		SmsResponse smsResponse = sendSms(phoneNumber, message);
 		for (Order order : ordersToNotify) {
 			logRepository.saveLogEntry(buildLogEntry(order, patient, phoneNumber, message, smsResponse));
 		}
 
-		LabNotificationResult result = buildResult(firstOrder, patient, phoneNumber, smsResponse);
+		LabNotificationResult result = buildResult(patient, phoneNumber, smsResponse);
 		for (Order order : ordersToNotify) {
-			result.getNotifiedOrderUuids().add(order.getUuid());
+			result.getOrderUuids().add(order.getUuid());
 		}
 		result.setSkippedOrders(skippedOrders);
 		if (smsResponse.isSuccess() && !skippedOrders.isEmpty()) {
@@ -152,14 +136,11 @@ public class LabNotificationService {
 	}
 
 	/**
-	 * Sends through the Intouch client, or through the rbcmessaging module (the default), depending on
-	 * {@link LabNotificationConfig#getProvider()}. Both are returned in the same form so they are logged the same way.
+	 * Sends through the rbcmessaging module. Its rbcmessaging.gateway setting chooses the gateway (FDI Biz or Intouch)
+	 * for the whole server, so lab notifications go through the same gateway as the other SMS rbcmessaging sends.
 	 */
-	IntouchSmsResponse sendSms(String phoneNumber, String message) {
-		if (config.isIntouchProvider()) {
-			return smsClient.send(phoneNumber, message);
-		}
-		IntouchSmsResponse response = new IntouchSmsResponse();
+	SmsResponse sendSms(String phoneNumber, String message) {
+		SmsResponse response = new SmsResponse();
 		response.setRequestPayload("rbcmessaging: to=" + phoneNumber);
 		try {
 			SmsResult result = getRbcMessagingService().sendSms(phoneNumber, message);
@@ -191,9 +172,6 @@ public class LabNotificationService {
 	private void checkConfigured() {
 		if (!config.isEnabled()) {
 			throw new IllegalStateException("Lab notification SMS integration is not enabled");
-		}
-		if (!config.hasRequiredSettings()) {
-			throw new IllegalStateException("Lab notification SMS integration is not fully configured");
 		}
 	}
 
@@ -290,7 +268,7 @@ public class LabNotificationService {
 	}
 
 	private LabNotificationLogEntry buildLogEntry(Order order, Patient patient, String phoneNumber, String message,
-	                                              IntouchSmsResponse smsResponse) {
+	                                              SmsResponse smsResponse) {
 		LabNotificationLogEntry entry = new LabNotificationLogEntry();
 		entry.setPatientId(patient.getPatientId());
 		entry.setOrderId(order.getOrderId());
@@ -308,17 +286,14 @@ public class LabNotificationService {
 		return entry;
 	}
 
-	private LabNotificationResult buildResult(Order order, Patient patient, String phoneNumber,
-	                                          IntouchSmsResponse smsResponse) {
+	private LabNotificationResult buildResult(Patient patient, String phoneNumber, SmsResponse smsResponse) {
 		LabNotificationResult result = new LabNotificationResult();
 		result.setSuccess(smsResponse.isSuccess());
 		result.setStatus(smsResponse.isSuccess() ? "QUEUED" : "FAILED");
 		result.setMessage(smsResponse.isSuccess() ? "Lab notification SMS queued" : smsResponse.getErrorMessage());
 		result.setProviderMessageId(smsResponse.getProviderMessageId());
-		result.setOrderUuid(order.getUuid());
 		result.setPatientUuid(patient.getUuid());
 		result.setPhoneNumber(phoneNumber);
-		result.setResponseCode(smsResponse.getResponseCode());
 		result.setResponseBody(smsResponse.getResponseBody());
 		return result;
 	}

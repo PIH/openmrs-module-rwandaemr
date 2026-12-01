@@ -35,15 +35,8 @@ public class LabNotificationRestController {
     public ResponseEntity<?> notifyPatient(@RequestBody LabNotificationRequest request) throws ResponseException {
         try {
             boolean force = Boolean.TRUE.equals(request.getForce());
-            LabNotificationResult result;
-            if (request.getOrderUuids() != null && !request.getOrderUuids().isEmpty()) {
-                result = labNotificationService.notifyPatient(request.getPatientUuid(), request.getOrderUuids(),
-                        request.getPhoneNumber(), request.getMessage(), force);
-            }
-            else {
-                result = labNotificationService.notifyPatient(request.getOrderUuid(),
-                        request.getPhoneNumber(), request.getMessage(), force);
-            }
+            LabNotificationResult result = labNotificationService.notifyPatient(request.getPatientUuid(),
+                    request.getOrderUuids(), request.getPhoneNumber(), request.getMessage(), force);
             if (!result.isSuccess()) {
                 return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(result);
             }
@@ -79,7 +72,7 @@ public class LabNotificationRestController {
 
     private boolean isConfigurationError(IllegalStateException e) {
         String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase();
-        return message.contains("not enabled") || message.contains("not fully configured");
+        return message.contains("not enabled");
     }
 
     private Map<String, Object> error(String message) {
@@ -92,11 +85,9 @@ public class LabNotificationRestController {
 
     @Data
     public static class LabNotificationRequest {
-        /** Patient-level notification (one SMS for all orders), as sent by the lab orders page */
+        /** One SMS is sent for all of these orders, which must belong to this patient (optional) */
         private String patientUuid;
         private List<String> orderUuids;
-        /** Single order notification */
-        private String orderUuid;
         private String phoneNumber;
         private String message;
         private Boolean force;

@@ -14,6 +14,7 @@ import org.apache.http.message.BasicNameValuePair;
 import org.apache.http.util.EntityUtils;
 import org.openmrs.module.rwandaemr.integration.HttpUtils;
 import org.openmrs.module.rwandaemr.sms.SmsGatewayConfig;
+import org.openmrs.module.rwandaemr.sms.SmsResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -36,8 +37,8 @@ public class IntouchSmsClient {
 		this.config = config;
 	}
 
-	public IntouchSmsResponse send(String phoneNumber, String content) {
-		IntouchSmsResponse result = new IntouchSmsResponse();
+	public SmsResponse send(String phoneNumber, String content) {
+		SmsResponse result = new SmsResponse();
 		Map<String, String> requestPayload = buildRequestPayload(phoneNumber, content, false);
 		result.setRequestPayload(toJson(requestPayload));
 		try (CloseableHttpClient httpClient = HttpUtils.getHttpClient(null, null, false,
@@ -86,7 +87,7 @@ public class IntouchSmsClient {
 		return parameters;
 	}
 
-	private void normalizeGatewayResponse(IntouchSmsResponse result) {
+	private void normalizeGatewayResponse(SmsResponse result) {
 		String body = StringUtils.defaultString(result.getResponseBody()).trim();
 		boolean httpSuccess = result.getResponseCode() != null && result.getResponseCode() >= 200 &&
 				result.getResponseCode() < 300;

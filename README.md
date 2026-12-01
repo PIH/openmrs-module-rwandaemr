@@ -315,15 +315,16 @@ patient grouping view of the lab orders page. This calls
 sends **one SMS for all of the patient's orders** whose results are ready
 (`COMPLETED`, or validated when result validation is required). Orders that are
 not ready, or were already notified, are skipped and returned in
-`skippedOrders` with the reason; `force: true` sends again. A single order can
-still be notified with `{ orderUuid }`.
+`skippedOrders` with the reason; `force: true` sends again.
+The response lists the orders included in the SMS in `orderUuids`.
 
-`rwandaemr.labNotification.provider` chooses how the SMS is sent:
-`rbcmessaging` (default) uses the rbcmessaging module and its gateway, by
-default the MOH FDI Biz API with the `rbcmessaging.mohpih.*` settings, as the
-old laboratory module did; `intouch` uses the InTouch gateway with the shared
-`rwandaemr.sms.*` properties (delivery reports are only available with
-InTouch). The patient's configured telephone-number attribute is required.
+The SMS is sent through the rbcmessaging module, so it uses the gateway set for
+the whole server by `rbcmessaging.gateway`: `fdibiz` (default, the MOH FDI Biz
+API with the `rbcmessaging.mohpih.*` settings, as the old laboratory module did)
+or `intouch` (the `rbcmessaging.intouch.*` settings). With InTouch, delivery
+reports are recorded when `rbcmessaging.intouch.deliveryReportURL` points to
+`/ws/rest/v1/rwandaemr/lab/notify/dlr`. The patient's configured
+telephone-number attribute is required.
 
 The optional `rwandaemr.labNotification.messageTemplate` supports
 `{patientName}`, `{facility}`, and `{orders}` (test names, left out of the

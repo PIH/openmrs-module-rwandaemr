@@ -12,7 +12,7 @@ import org.openmrs.module.mohbilling.model.InsurancePolicy;
 import org.openmrs.module.mohbilling.model.PatientBill;
 import org.openmrs.module.rwandaemr.RwandaEmrConfig;
 import org.openmrs.module.rwandaemr.labnotification.IntouchSmsClient;
-import org.openmrs.module.rwandaemr.labnotification.IntouchSmsResponse;
+import org.openmrs.module.rwandaemr.sms.SmsResponse;
 import org.openmrs.module.rwandaemr.sms.SmsGatewayConfig;
 import org.openmrs.module.rwandaemr.sms.SmsMessageFormatter;
 import org.openmrs.util.ConfigUtil;
@@ -64,7 +64,7 @@ public class PaymentClearanceService {
 		String phoneNumber = normalizePhone(getPatientPhoneNumber(patient));
 		Date now = new Date();
 		String message = smsMessageFormatter.appendHospitalName(buildMessage(patient, now));
-		IntouchSmsResponse smsResponse = smsClient.send(phoneNumber, message);
+		SmsResponse smsResponse = smsClient.send(phoneNumber, message);
 		logRepository.saveLogEntry(buildLogEntry(globalBill, patient, phoneNumber, message, smsResponse, now));
 		return buildResult(phoneNumber, smsResponse);
 	}
@@ -141,7 +141,7 @@ public class PaymentClearanceService {
 	}
 
 	private PaymentClearanceLogEntry buildLogEntry(GlobalBill globalBill, Patient patient, String phoneNumber,
-	                                               String message, IntouchSmsResponse smsResponse, Date now) {
+	                                               String message, SmsResponse smsResponse, Date now) {
 		PaymentClearanceLogEntry entry = new PaymentClearanceLogEntry();
 		entry.setGlobalBillId(globalBill.getGlobalBillId());
 		entry.setPatientId(patient.getPatientId());
@@ -160,7 +160,7 @@ public class PaymentClearanceService {
 		return entry;
 	}
 
-	private PaymentClearanceResult buildResult(String phoneNumber, IntouchSmsResponse smsResponse) {
+	private PaymentClearanceResult buildResult(String phoneNumber, SmsResponse smsResponse) {
 		PaymentClearanceResult result = new PaymentClearanceResult();
 		result.setSuccess(smsResponse.isSuccess());
 		result.setStatus(smsResponse.isSuccess() ? "QUEUED" : "FAILED");

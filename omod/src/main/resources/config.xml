@@ -408,12 +408,6 @@
 	</globalProperty>
 
 	<globalProperty>
-		<property>rwandaemr.labNotification.provider</property>
-		<defaultValue>rbcmessaging</defaultValue>
-		<description>SMS service for lab result notifications: rbcmessaging (the rbcmessaging module and its gateway, by default the MOH FDI Biz API with the rbcmessaging.mohpih.* settings) or intouch (the InTouch gateway with the rwandaemr.labNotification.intouch.* settings)</description>
-	</globalProperty>
-
-	<globalProperty>
 		<property>rwandaemr.labNotification.autoSend</property>
 		<defaultValue>false</defaultValue>
 		<description>Whether an SMS is also sent automatically each time a laboratory order is completed (one SMS per order)</description>

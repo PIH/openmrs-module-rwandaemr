@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import javax.transaction.Status;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -51,7 +52,7 @@ public class LabResultNotificationEventHandler implements OpenmrsObjectEventHand
 				continue;
 			}
 			try {
-				notificationService.notifyPatient(order.getUuid(), null, null, false);
+				notificationService.notifyPatient(null, Collections.singletonList(order.getUuid()), null, null, false);
 			}
 			catch (IllegalStateException e) {
 				// Includes an order that was already notified; result completion must remain successful.
