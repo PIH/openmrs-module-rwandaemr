@@ -197,6 +197,14 @@
 	</globalProperty>
 
 	<globalProperty>
+		<property>rwandaemr.radiology.reportForms</property>
+		<defaultValue></defaultValue>
+		<description>
+			Radiology tests reported with a form in place of the report editor, as a comma-separated list of orderable:formUuid, where the orderable is a concept uuid, mapping or id. The form must contain the radiologyReportOrder tag. A test whose form is not installed is reported with the editor. Set per site in the distribution; none by default.
+		</description>
+	</globalProperty>
+
+	<globalProperty>
 		<property>rwandaemr.radiology.imageViewerUrlTemplate</property>
 		<defaultValue></defaultValue>
 		<description>

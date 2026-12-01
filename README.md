@@ -322,3 +322,29 @@ The patient's configured telephone-number attribute and the shared
 `ACCEPTD` notification is not sent again. The existing
 `POST /ws/rest/v1/rwandaemr/lab/notify` endpoint remains available for an
 explicit notification or retry.
+
+## Radiology
+
+### Global properties
+
+| Property | Default | |
+|---|---|---|
+| `rwandaemr.radiology.aeTitle.<MODALITY>` | the modality code | The AE Title of the equipment for a modality, sent to PACS in OBR-21 (Scheduled Station AE Title) of each order, for example `rwandaemr.radiology.aeTitle.CT=CT_SCANNER_1`. One property per modality code (`CR`, `CT`, `DX`, `MG`, `MR`, `US`, ...); a modality without one sends its modality code, as before. These properties are not declared by the module: create the ones a site needs. |
+| `rwandaemr.radiology.manualReportModalities` | `US` | Modalities whose reports are entered in OpenMRS by a radiologist; PACS never changes them. |
+| `rwandaemr.radiology.reportForms` | (none) | Tests reported with an HTML form in place of the report editor, as `orderable:formUuid` pairs separated by commas (the orderable is a concept uuid, mapping or id). The form must contain the `<radiologyReportOrder/>` tag. Set per site in the distribution. |
+
+### Reports received from PACS
+
+PACS may send a report again, or failed messages may be processed late, so a report message never replaces a newer one:
+a message whose report date (OBX-14) is before that of the recorded report is ignored, and so is a preliminary report
+when the recorded one is final or corrected. A corrected report sent again unchanged stays a correction. Reports of
+several pages are joined with new lines, keeping the blank lines within a page.
+
+### Reports entered on a form
+
+A form with the `<radiologyReportOrder/>` tag records the report of the test it is saved for: final, signed by the
+radiologist, with the form's answers as its text. A form with no answer is not saved as a report, and a test with a
+draft in the report editor is not offered on the form. Editing the form records a correction only when the report
+changes, so an edit that leaves the report as it was needs no radiology privilege and keeps the radiologist who signed
+it. A question inside an `<obsgroup>` shows the answer of its own group; give questions a `controlId` to match them to
+their answers exactly when a form repeats a question in several obsgroups.

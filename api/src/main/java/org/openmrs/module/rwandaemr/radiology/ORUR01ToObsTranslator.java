@@ -15,6 +15,7 @@ package org.openmrs.module.rwandaemr.radiology;
 
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Message;
+import ca.uhn.hl7v2.model.v23.group.ORU_R01_ORDER_OBSERVATION;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
 import ca.uhn.hl7v2.model.v23.segment.OBR;
 import ca.uhn.hl7v2.model.v23.segment.OBX;
@@ -81,8 +82,20 @@ public class ORUR01ToObsTranslator extends BaseHL7Translator {
             throw new IllegalArgumentException("Order with order number " + orderNumber + " not found");
         }
 
-        OBX obx1 = oruR01.getRESPONSE().getORDER_OBSERVATION().getOBSERVATION(0).getOBX();
-        OBX obx2 = oruR01.getRESPONSE().getORDER_OBSERVATION().getOBSERVATION(1).getOBX();
+        // The report is sent as one TX segment per page, followed by an RP segment with the image viewer link
+        List<OBX> reportPages = new ArrayList<>();
+        OBX imageLinkObx = null;
+        ORU_R01_ORDER_OBSERVATION orderObservation = oruR01.getRESPONSE().getORDER_OBSERVATION();
+        for (int i = 0; i < orderObservation.getOBSERVATIONReps(); i++) {
+            OBX obx = orderObservation.getOBSERVATION(i).getOBX();
+            if ("RP".equals(obx.getObx2_ValueType().getValue())) {
+                imageLinkObx = imageLinkObx == null ? obx : imageLinkObx;
+            }
+            else if (i == 0 || "TX".equals(obx.getObx2_ValueType().getValue())) {
+                reportPages.add(obx);
+            }
+        }
+        OBX obx1 = reportPages.isEmpty() ? orderObservation.getOBSERVATION(0).getOBX() : reportPages.get(0);
 
         // RIS is capable of both text and PDF reports.  Code here is set up to accept text, so fail if format is not TX
         String reportFormat = obx1.getObx2_ValueType().getValue();
@@ -114,11 +127,23 @@ public class ORUR01ToObsTranslator extends BaseHL7Translator {
         // Study
         String dateTimeStudyPerformed = getField(hl7MessageString, "OBX", 19); // TODO: This is available in HL7 v2.5 only
         String dateTimeStudyReceivedOnPacs = obx1.getObx12_DateLastObsNormalValues().getTimeOfAnEvent().getValue();
-        String imageViewerLink = HL7Utils.getViewerUrl(obx2.getObx5_ObservationValue(0).getData().encode());
+        String imageViewerLink = imageLinkObx == null ? null
+                : HL7Utils.getViewerUrl(imageLinkObx.getObx5_ObservationValue(0).getData().encode());
 
-        // Report
-        String reportText = obx1.getObx5_ObservationValue(0).getData().encode();
-        reportText = HL7Utils.decodeReportText(reportText);
+        // Report, with its pages in the order they were sent.  Blank lines within a page are kept, as paragraph breaks;
+        // the text is joined with "\n" whatever the server's system, so the stored text is the same everywhere.
+        List<String> pageTexts = new ArrayList<>();
+        for (OBX page : reportPages) {
+            List<String> lines = new ArrayList<>();
+            for (int i = 0; i < page.getObx5_ObservationValueReps(); i++) {
+                lines.add(StringUtils.defaultString(HL7Utils.decodeReportText(page.getObx5_ObservationValue(i).getData().encode())));
+            }
+            String pageText = StringUtils.join(lines, "\n");
+            if (StringUtils.isNotBlank(pageText)) {
+                pageTexts.add(StringUtils.strip(pageText, "\n"));
+            }
+        }
+        String reportText = pageTexts.isEmpty() ? null : StringUtils.join(pageTexts, "\n");
         String reportDateStr = obx1.getObx14_DateTimeOfTheObservation().getTimeOfAnEvent().getValue();
         // Look up radiologist by id only, ignore any name passed in.
         String radiologistId = obx1.getObx16_ResponsibleObserver().getIDNumber().getValue();
@@ -146,6 +171,7 @@ public class ORUR01ToObsTranslator extends BaseHL7Translator {
         if (studyDate == null && StringUtils.isNotBlank(imageViewerLink)) {
             studyDate = order.getEncounter().getEncounterDatetime();
         }
+        boolean reportDateFromMessage = reportDate != null;
         if (reportDate == null && StringUtils.isNotBlank(reportText)) {
             reportDate = studyDate != null ? studyDate : order.getEncounter().getEncounterDatetime();
         }
@@ -165,7 +191,13 @@ public class ORUR01ToObsTranslator extends BaseHL7Translator {
                 encounters.add(createOrUpdateRadiologyStudy(studyOrder, studyDate, procedurePerformed, imageViewerLink));
             }
             if (reportDate != null) {
-                encounters.add(createOrUpdateRadiologyReport(studyOrder, reportDate, procedurePerformed, status, radiologist, reportText));
+                String outdated = getReasonReportIsOutdated(studyOrder, reportDateFromMessage ? reportDate : null, status);
+                if (outdated != null) {
+                    log.warn("Ignoring the report in the PACS message for order " + studyOrder.getOrderNumber() + ": " + outdated);
+                }
+                else {
+                    encounters.add(createOrUpdateRadiologyReport(studyOrder, reportDate, procedurePerformed, status, radiologist, reportText));
+                }
             }
         }
 
@@ -175,6 +207,47 @@ public class ORUR01ToObsTranslator extends BaseHL7Translator {
         else {
             rwandaEmrService.saveEncounters(encounters);
         }
+    }
+
+    /**
+     * PACS may send a report again, or messages may be processed out of order (a failed message resent later), so a
+     * report message must not replace a newer report: one with a later report date (OBX-14), or a final or corrected
+     * report replaced by a preliminary one.
+     * @param reportDate the report date of the message, or null if the message has none
+     * @return why the message's report is older than the one recorded, or null if it can be recorded
+     */
+    protected String getReasonReportIsOutdated(Order order, Date reportDate, String status) {
+        RadiologyConfig radiologyConfig = rwandaEmrConfig.getRadiologyConfig();
+        Obs reportGroup = getReportGroup(order);
+        if (reportGroup == null || reportGroup.getEncounter() == null) {
+            return null;
+        }
+        Date recorded = reportGroup.getEncounter().getEncounterDatetime();
+        if (reportDate != null && recorded != null && reportDate.before(recorded)) {
+            return "its report date " + reportDate + " is before that of the recorded report, " + recorded;
+        }
+        Obs statusObs = getObsFromGroup(reportGroup, radiologyConfig.getRadiologyReportType());
+        Concept recordedStatus = statusObs == null || BooleanUtils.isTrue(statusObs.getVoided()) ? null : statusObs.getValueCoded();
+        boolean recordedFinal = recordedStatus != null && (recordedStatus.equals(radiologyConfig.getFinalStatusConcept())
+                || recordedStatus.equals(radiologyConfig.getCorrectionStatusConcept()));
+        if ("R".equalsIgnoreCase(status) && recordedFinal) {
+            return "it is a preliminary report, and the recorded report is final";
+        }
+        return null;
+    }
+
+    /**
+     * @return the obs group of the report of this order, or null if it has none
+     */
+    private Obs getReportGroup(Order order) {
+        RadiologyConfig radiologyConfig = rwandaEmrConfig.getRadiologyConfig();
+        Obs ret = null;
+        for (Obs obs : rwandaEmrService.getObsByOrder(order)) {
+            if (obs.getConcept().equals(radiologyConfig.getRadiologyReportConstruct())) {
+                ret = obs;
+            }
+        }
+        return ret;
     }
 
     /**
@@ -230,10 +303,10 @@ public class ORUR01ToObsTranslator extends BaseHL7Translator {
 
         // Add or modify existing accession number obs in radiology study obs group
         Obs accessionNumberObs = getObsFromGroup(radiologyStudyGroup, radiologyConfig.getRadiologyAccessionNumber());
-        if (accessionNumberObs == null) {
-            accessionNumberObs = createObs(encounter, order, radiologyStudyGroup, radiologyConfig.getRadiologyAccessionNumber());
+        if (accessionNumberObs == null || !order.getOrderNumber().equals(accessionNumberObs.getValueText())) {
+            accessionNumberObs = replaceObs(encounter, order, radiologyStudyGroup, accessionNumberObs, radiologyConfig.getRadiologyAccessionNumber());
+            accessionNumberObs.setValueText(order.getOrderNumber());
         }
-        accessionNumberObs.setValueText(order.getOrderNumber());
 
         // Add or modify existing procedure obs in radiology study obs group
         Obs procedureObs = getObsFromGroup(radiologyStudyGroup, radiologyConfig.getRadiologyProcedurePerformed());
@@ -241,10 +314,10 @@ public class ORUR01ToObsTranslator extends BaseHL7Translator {
             voidObs(procedureObs);
         }
         else {
-            if (procedureObs == null) {
-                procedureObs = createObs(encounter, order, radiologyStudyGroup, radiologyConfig.getRadiologyProcedurePerformed());
+            if (procedureObs == null || !OpenmrsUtil.nullSafeEquals(testPerformedValue, procedureObs.getValueCoded())) {
+                procedureObs = replaceObs(encounter, order, radiologyStudyGroup, procedureObs, radiologyConfig.getRadiologyProcedurePerformed());
+                procedureObs.setValueCoded(testPerformedValue);
             }
-            procedureObs.setValueCoded(testPerformedValue);
         }
 
         // Add or modify existing images available obs in radiology study obs group.  A message without a viewer link,
@@ -255,11 +328,13 @@ public class ORUR01ToObsTranslator extends BaseHL7Translator {
         if (!keepExistingLink) {
             boolean hasImages = StringUtils.isNotBlank(imageViewerLink);
             Concept hasImagesValueCoded = hasImages ? conceptService.getTrueConcept() : conceptService.getFalseConcept();
-            if (hasImagesAvailableObs == null) {
-                hasImagesAvailableObs = createObs(encounter, order, radiologyStudyGroup, radiologyConfig.getRadiologyImagesAvailable());
+            String link = hasImages ? imageViewerLink : null;
+            if (hasImagesAvailableObs == null || !OpenmrsUtil.nullSafeEquals(hasImagesValueCoded, hasImagesAvailableObs.getValueCoded())
+                    || !OpenmrsUtil.nullSafeEquals(link, StringUtils.trimToNull(hasImagesAvailableObs.getComment()))) {
+                hasImagesAvailableObs = replaceObs(encounter, order, radiologyStudyGroup, hasImagesAvailableObs, radiologyConfig.getRadiologyImagesAvailable());
+                hasImagesAvailableObs.setValueCoded(hasImagesValueCoded);
+                hasImagesAvailableObs.setComment(link);
             }
-            hasImagesAvailableObs.setValueCoded(hasImagesValueCoded);
-            hasImagesAvailableObs.setComment(hasImages ? imageViewerLink : null);
         }
 
         return encounter;
@@ -311,10 +386,10 @@ public class ORUR01ToObsTranslator extends BaseHL7Translator {
 
         // Add or modify existing accession number obs in radiology study obs group
         Obs accessionNumberObs = getObsFromGroup(radiologyReportGroup, radiologyConfig.getRadiologyAccessionNumber());
-        if (accessionNumberObs == null) {
-            accessionNumberObs = createObs(encounter, order, radiologyReportGroup, radiologyConfig.getRadiologyAccessionNumber());
+        if (accessionNumberObs == null || !order.getOrderNumber().equals(accessionNumberObs.getValueText())) {
+            accessionNumberObs = replaceObs(encounter, order, radiologyReportGroup, accessionNumberObs, radiologyConfig.getRadiologyAccessionNumber());
+            accessionNumberObs.setValueText(order.getOrderNumber());
         }
-        accessionNumberObs.setValueText(order.getOrderNumber());
 
         // Add or modify existing procedure obs in radiology study obs group
         Obs procedureObs = getObsFromGroup(radiologyReportGroup, radiologyConfig.getRadiologyProcedurePerformed());
@@ -322,10 +397,10 @@ public class ORUR01ToObsTranslator extends BaseHL7Translator {
             voidObs(procedureObs);
         }
         else {
-            if (procedureObs == null) {
-                procedureObs = createObs(encounter, order, radiologyReportGroup, radiologyConfig.getRadiologyProcedurePerformed());
+            if (procedureObs == null || !OpenmrsUtil.nullSafeEquals(testPerformedValue, procedureObs.getValueCoded())) {
+                procedureObs = replaceObs(encounter, order, radiologyReportGroup, procedureObs, radiologyConfig.getRadiologyProcedurePerformed());
+                procedureObs.setValueCoded(testPerformedValue);
             }
-            procedureObs.setValueCoded(testPerformedValue);
         }
 
         // Add or modify existing comment obs in radiology report obs group
@@ -339,31 +414,35 @@ public class ORUR01ToObsTranslator extends BaseHL7Translator {
             voidObs(commentsObs);
         }
         else {
-            if (commentsObs == null) {
-                commentsObs = createObs(encounter, order, radiologyReportGroup, radiologyConfig.getRadiologyReportComments());
+            if (commentsObs == null || !reportText.equals(commentsObs.getValueText())) {
+                commentsObs = replaceObs(encounter, order, radiologyReportGroup, commentsObs, radiologyConfig.getRadiologyReportComments());
+                commentsObs.setValueText(reportText);
             }
-            commentsObs.setValueText(reportText);
         }
 
         // Get status concept  I=COMPLETED, R=READ, F=FINAL, P=PRINT
+        Obs statusObs = getObsFromGroup(radiologyReportGroup, radiologyConfig.getRadiologyReportType());
+        boolean recordedCorrection = statusObs != null && radiologyConfig.getCorrectionStatusConcept() != null
+                && radiologyConfig.getCorrectionStatusConcept().equals(statusObs.getValueCoded());
         Concept statusConcept = null;
         if ("R".equalsIgnoreCase(status)) {
             statusConcept = radiologyConfig.getPreliminaryStatusConcept();
         }
         else if ("F".equalsIgnoreCase(status) || "P".equalsIgnoreCase(status)) {
-            statusConcept = commentsChanged ? radiologyConfig.getCorrectionStatusConcept() : radiologyConfig.getFinalStatusConcept();
+            // A corrected report sent again unchanged stays a correction
+            statusConcept = commentsChanged || recordedCorrection ? radiologyConfig.getCorrectionStatusConcept()
+                    : radiologyConfig.getFinalStatusConcept();
         }
 
         // Add or modify existing status obs in radiology report obs group
-        Obs statusObs = getObsFromGroup(radiologyReportGroup, radiologyConfig.getRadiologyReportType());
         if (statusConcept == null) {
             voidObs(statusObs);
         }
         else {
-            if (statusObs == null) {
-                statusObs = createObs(encounter, order, radiologyReportGroup, radiologyConfig.getRadiologyReportType());
+            if (statusObs == null || !OpenmrsUtil.nullSafeEquals(statusConcept, statusObs.getValueCoded())) {
+                statusObs = replaceObs(encounter, order, radiologyReportGroup, statusObs, radiologyConfig.getRadiologyReportType());
+                statusObs.setValueCoded(statusConcept);
             }
-            statusObs.setValueCoded(statusConcept);
         }
 
         return encounter;
@@ -406,6 +485,26 @@ public class ORUR01ToObsTranslator extends BaseHL7Translator {
             obs.setVoided(true);
             obs.setVoidReason("Updated value from incoming HL7");
         }
+    }
+
+    /**
+     * Saved obs cannot be edited: an obs edited in place stays dirty in the session, and the next query (such as the HQL
+     * of {@link RwandaEmrService#getObsByOrder}) auto-flushes it, which fails with an UnchangeableObjectException.  So a
+     * changed value is recorded on a new obs that replaces the existing one, as ObsService.saveObs does: the existing obs
+     * is voided and the new one is its next version, with status AMENDED.  An obs not yet saved is changed directly.
+     * @return the obs on which to record the new value
+     */
+    private Obs replaceObs(Encounter encounter, Order order, Obs obsGroup, Obs existing, Concept question) {
+        if (existing != null && existing.getObsId() == null) {
+            return existing;
+        }
+        Obs obs = createObs(encounter, order, obsGroup, question);
+        if (existing != null) {
+            voidObs(existing);
+            obs.setPreviousVersion(existing);
+            obs.setStatus(Obs.Status.AMENDED);
+        }
+        return obs;
     }
 
     protected Obs createObs(Encounter encounter, Order order, Obs obsGroup, Concept question) {
