@@ -135,7 +135,7 @@ public class RhipApprovalTest {
 	}
 
 	@Test
-	public void submitAll_shouldSendAFormsProceduresInOneRequestWithTheReceptionsOthers() throws Exception {
+	public void submitAll_shouldSendAFormsProceduresInOneRequestAndAddToAProcedureAlreadyOnTheApproval() throws Exception {
 		RhipApprovalRequestLogEntry held = mmiLine(10, "RHIC-OPTH-072", "1", "APPROVED");
 		when(repository.getActiveByVisitReference("REC-1")).thenReturn(new ArrayList<>(Collections.singletonList(held)));
 		when(provider.requestApproval(any())).thenReturn(answer(200,
@@ -144,21 +144,21 @@ public class RhipApprovalTest {
 		RhipApprovalRequestLogEntry eyeAgain = mmiLine(null, "RHIC-OPTH-072", "2", null);
 		RhipApprovalRequestLogEntry physio = mmiLine(null, "RHIC-PHYS-005", "3", null);
 
-		RhipApprovalRequestService.Result result = requestService.submitAll(Arrays.asList(mri, eyeAgain, physio));
+		RhipApprovalRequestService.Result result = requestService.submitAll(Arrays.asList(mri, eyeAgain, physio), true);
 
 		assertThat(result.isSuccess(), equalTo(true));
 		assertThat(MAPPER.writeValueAsString(sentPayload().get("procedures")), equalTo(
-				"[{\"code\":\"RHIC-OPTH-072\",\"quantity\":2},{\"code\":\"RHIC-MRSC-001\",\"quantity\":1},"
+				"[{\"code\":\"RHIC-OPTH-072\",\"quantity\":3},{\"code\":\"RHIC-MRSC-001\",\"quantity\":1},"
 						+ "{\"code\":\"RHIC-PHYS-005\",\"quantity\":3}]"));
 		verify(repository).save(mri);
 		verify(repository).save(physio);
 		verify(repository, never()).save(eyeAgain);
-		verify(repository).updateRequestResult(eq(10), eq("PENDING"), eq("APR-1"), eq("REC-1"), eq(new BigDecimal("2")),
+		verify(repository).updateRequestResult(eq(10), eq("PENDING"), eq("APR-1"), eq("REC-1"), eq(new BigDecimal("3")),
 				any(), any(), any(), eq(200), any());
 	}
 
 	@Test
-	public void submit_shouldChangeTheQuantityOfAProcedureAlreadyOnTheApproval() throws Exception {
+	public void submit_shouldReplaceTheQuantityOfAProcedureAlreadyOnTheApproval() throws Exception {
 		RhipApprovalRequestLogEntry held = mmiLine(10, "RHIC-OPTH-072", "1", "APPROVED");
 		held.setApprovalCode("APR-1");
 		when(repository.getActiveByVisitReference("REC-1")).thenReturn(new ArrayList<>(Collections.singletonList(held)));
@@ -291,6 +291,25 @@ public class RhipApprovalTest {
 		verify(repository).updateStatusCheckFailure(eq(10), eq("Too many requests"), eq(429), eq(true));
 		when(repository.getPendingApprovalsRequestedSince(any(), any(Integer.class))).thenReturn(Collections.singletonList(line));
 		assertThat(statusService.updatePendingApprovalStatuses(25), equalTo(0));
+	}
+
+	@Test
+	public void updateApprovalStatus_shouldNotChangeLineStatusesWhenRhipAnswers404() throws Exception {
+		RhipApprovalRequestLogEntry approved = mmiLine(10, "RHIC-OPTH-072", "1", "APPROVED");
+		approved.setApprovalCode("APR-1");
+		RhipApprovalRequestLogEntry pending = mmiLine(11, "RHIC-ANES-001", "1", "PENDING");
+		pending.setApprovalCode("APR-1");
+		when(provider.checkApprovalStatus(any(), anyString(), any(), any()))
+				.thenReturn(answer(404, "{\"success\":false,\"message\":\"Not found\"}"));
+		when(repository.getByApprovalCode("APR-1")).thenReturn(Arrays.asList(approved, pending));
+
+		RhipApprovalStatusService.ApprovalStatusUpdate update = statusService.updateApprovalStatus(pending, true);
+
+		assertThat(update.isChanged(), equalTo(false));
+		verify(repository).updateStatusCheckFailure(eq(10), eq("Not found"), eq(404), eq(true));
+		verify(repository).updateStatusCheckFailure(eq(11), eq("Not found"), eq(404), eq(true));
+		verify(repository, never()).updateDecision(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+				any(), any(), anyBoolean());
 	}
 
 	@Test

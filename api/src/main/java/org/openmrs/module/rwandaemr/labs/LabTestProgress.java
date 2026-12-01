@@ -1,4 +1,4 @@
-package org.openmrs.module.rwandaemr.billing.verification;
+package org.openmrs.module.rwandaemr.labs;
 
 import java.util.Date;
 

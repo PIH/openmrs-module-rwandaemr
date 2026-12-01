@@ -1,4 +1,4 @@
-package org.openmrs.module.rwandaemr.billing.verification;
+package org.openmrs.module.rwandaemr.labs;
 
 import org.junit.jupiter.api.Test;
 

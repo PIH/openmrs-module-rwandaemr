@@ -23,10 +23,9 @@ import org.openmrs.module.rwandaemr.billing.verification.BillItemVerification;
 import org.openmrs.module.rwandaemr.billing.BillJourneyScope;
 import org.openmrs.module.rwandaemr.billing.verification.BillVerificationService;
 import org.openmrs.module.rwandaemr.billing.verification.BillItemVerificationStatus;
-import org.openmrs.module.rwandaemr.billing.verification.LabTestProgress;
-import org.openmrs.module.rwandaemr.billing.verification.LabTestProgressLookup;
+import org.openmrs.module.rwandaemr.labs.LabTestProgress;
+import org.openmrs.module.rwandaemr.labs.LabTestProgressLookup;
 import org.openmrs.module.webservices.rest.SimpleObject;
-import org.openmrs.util.PrivilegeConstants;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -52,7 +51,9 @@ import java.util.Set;
 /**
  * An encounter of the patient journey of a global bill, read-only, for the RHIP voucher submission page: what was
  * recorded, what was ordered, and the bill items made from those orders.  Whoever can see the bill can see its
- * encounters, including an insurer's verifier who cannot otherwise see patient records.
+ * encounters. Reading the encounter also needs the usual read privileges (Get Encounters, Get Observations, Get Orders,
+ * Get Concepts, Get Patients, Get Providers, Get Locations, Get Forms, Get Encounter Types and Get Users), which the
+ * verifier roles are given, so the access shows on the roles.
  */
 @Controller
 public class BillVerificationEncounterRestController {
@@ -64,12 +65,6 @@ public class BillVerificationEncounterRestController {
 			"Billing Configuration - View Billing Admin",
 			BillVerificationService.PRIVILEGE_FACILITY,
 			BillVerificationService.PRIVILEGE_INSURER);
-
-	private static final String[] READ_PRIVILEGES = {
-			PrivilegeConstants.GET_ENCOUNTERS, PrivilegeConstants.GET_OBS, PrivilegeConstants.GET_ORDERS,
-			PrivilegeConstants.GET_CONCEPTS, PrivilegeConstants.GET_PATIENTS, PrivilegeConstants.GET_PROVIDERS,
-			PrivilegeConstants.GET_LOCATIONS, PrivilegeConstants.GET_FORMS, PrivilegeConstants.GET_ENCOUNTER_TYPES,
-			PrivilegeConstants.GET_USERS };
 
 	@Autowired
 	BillVerificationService verificationService;
@@ -91,21 +86,11 @@ public class BillVerificationEncounterRestController {
 		if (!verificationService.canSeeBillsOf(globalBill.getInsurance() == null ? null : globalBill.getInsurance().getInsuranceId())) {
 			throw new APIAuthenticationException("You can't see the bills of this insurance.");
 		}
-		try {
-			for (String privilege : READ_PRIVILEGES) {
-				Context.addProxyPrivilege(privilege);
-			}
-			Encounter encounter = Context.getEncounterService().getEncounter(encounterId);
-			if (encounter == null || !isInJourney(encounter, globalBill)) {
-				throw new IllegalArgumentException("This encounter is not part of the patient journey of the bill.");
-			}
-			return toEncounter(encounter, globalBill);
+		Encounter encounter = Context.getEncounterService().getEncounter(encounterId);
+		if (encounter == null || !isInJourney(encounter, globalBill)) {
+			throw new IllegalArgumentException("This encounter is not part of the patient journey of the bill.");
 		}
-		finally {
-			for (String privilege : READ_PRIVILEGES) {
-				Context.removeProxyPrivilege(privilege);
-			}
-		}
+		return toEncounter(encounter, globalBill);
 	}
 
 	/**

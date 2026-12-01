@@ -22,6 +22,7 @@ import org.openmrs.module.rwandaemr.integration.insurance.ProviderLicense;
 import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalDecision;
 import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalRequestLogEntry;
 import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalRequestLogRepository;
+import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalPrivileges;
 import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalRequestService;
 import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalStatusService;
 import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalStatusService.ApprovalStatusUpdate;
@@ -54,9 +55,9 @@ import java.util.Map;
 @Controller
 public class RhipApprovalsPageController {
 
-	public static final String PRIVILEGE_VIEW = "Billing RHIP Approval - View";
-	public static final String PRIVILEGE_REQUEST = "Billing RHIP Approval - Request";
-	public static final String PRIVILEGE_CHECK_STATUS = "Billing RHIP Approval - Check Status";
+	public static final String PRIVILEGE_VIEW = RhipApprovalPrivileges.VIEW;
+	public static final String PRIVILEGE_REQUEST = RhipApprovalPrivileges.REQUEST;
+	public static final String PRIVILEGE_CHECK_STATUS = RhipApprovalPrivileges.CHECK_STATUS;
 
 	private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 	private static final String PROVIDER_LICENSE_ATTRIBUTE_TYPE_UUID = "mohbilling.rhipVoucher.providerLicenseAttributeTypeUuid";

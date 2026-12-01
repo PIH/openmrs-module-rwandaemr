@@ -192,8 +192,7 @@ public class InsuranceApprovalCheckElement implements HtmlGeneratorElement, Form
 			html.append(" The ticked ones are sent to ").append(insurer).append(" for approval when you save; untick a procedure you will not do.");
 		}
 		else {
-			html.append(" <span style=\"color:#b00020;\">This patient has no MMI reception yet, so approval cannot be requested."
-					+ " Register the MMI reception first.</span>");
+			html.append(" <span style=\"color:#b00020;\">").append(escapeHtml(check.getCannotRequestReason())).append("</span>");
 		}
 		html.append("</div><div id=\"insurance-approval-check-list\"></div>");
 		if (canRequest) {

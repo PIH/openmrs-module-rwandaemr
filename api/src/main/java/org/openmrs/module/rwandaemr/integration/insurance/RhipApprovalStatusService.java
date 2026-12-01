@@ -91,19 +91,12 @@ public class RhipApprovalStatusService {
 		Integer userId = currentUserId();
 
 		if (!isSuccess(root, response) || data == null || data.isNull()) {
-			boolean unknownToMmi = responseCode != null && responseCode == 404;
+			// A failed check, a 404 included (e.g. a misconfigured URL or an RHIP fault), never changes a line's status:
+			// later requests rebuild MMI's single approval from these statuses, so lines MMI decided must not be lost
 			for (RhipApprovalRequestLogEntry line : lines) {
-				if (unknownToMmi) {
-					repository.updateDecision(line.getId(), RhipApprovalRequestLogEntry.STATUS_FAILED,
-							line.getApprovedQuantity(), line.getApprovedUnitPrice(), line.getDecisionReason(), line.getBilled(),
-							line.getDecidedBy(), line.getDecidedAt(), message, toJson(root), responseCode, userId, automaticCheck);
-				}
-				else {
-					repository.updateStatusCheckFailure(line.getId(), message, responseCode, automaticCheck);
-				}
+				repository.updateStatusCheckFailure(line.getId(), message, responseCode, automaticCheck);
 			}
-			String newStatus = unknownToMmi ? RhipApprovalRequestLogEntry.STATUS_FAILED : oldStatus;
-			return new ApprovalStatusUpdate(oldStatus, newStatus, message);
+			return new ApprovalStatusUpdate(oldStatus, oldStatus, message);
 		}
 
 		Map<String, JsonNode> decisionsByCode = decisionsByCode(data);

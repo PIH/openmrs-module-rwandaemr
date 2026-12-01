@@ -9,7 +9,6 @@
 
     <context:component-scan base-package="org.openmrs.module.rwandaemr.web" />
     <context:component-scan base-package="org.openmrs.module.rwandaemr.rest" />
-    <context:component-scan base-package="org.openmrs.module.rwandaemr.billing.summary" />
 
     <bean id="rwandaEmrVelocityContextProvider" class="org.openmrs.module.rwandaemr.htmlformentry.RwandaEmrVelocityContextProvider"/>
 

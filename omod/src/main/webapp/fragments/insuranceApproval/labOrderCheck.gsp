@@ -63,7 +63,7 @@
             canRequest = answer.canRequest;
             jq('#insurance-lab-approval-help').append(canRequest
                 ? ' The ticked ones are sent for approval when you save; untick a test you will not do.'
-                : jq('<span style="color:#b00020;"/>').text(' This patient has no MMI reception yet, so approval cannot be requested. Register the MMI reception first.'));
+                : jq('<span style="color:#b00020;"/>').text(' ' + (answer.cannotRequestReason || 'Approval cannot be requested.')));
             jq('#insurance-lab-approval-note-section').toggle(canRequest);
             render();
         });

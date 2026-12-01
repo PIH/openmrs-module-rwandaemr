@@ -74,11 +74,11 @@
     <form method="get" action="${ ui.pageLink("rwandaemr", "admin/rhipInsuranceSummary") }" class="ris-filters">
         <div class="ris-field">
             <label for="startDate">Admitted from</label>
-            <input id="startDate" type="date" name="startDate" value="${ startDate }"/>
+            <input id="startDate" type="date" name="startDate" value="${ ui.encodeHtmlAttribute(startDate) }"/>
         </div>
         <div class="ris-field">
             <label for="endDate">Admitted to</label>
-            <input id="endDate" type="date" name="endDate" value="${ endDate }"/>
+            <input id="endDate" type="date" name="endDate" value="${ ui.encodeHtmlAttribute(endDate) }"/>
         </div>
         <div class="ris-field">
             <label for="insuranceId">Insurance</label>

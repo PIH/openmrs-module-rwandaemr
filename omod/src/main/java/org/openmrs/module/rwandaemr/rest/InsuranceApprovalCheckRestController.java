@@ -19,6 +19,7 @@ import org.openmrs.Patient;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.rwandaemr.integration.insurance.InsuranceApprovalCheck;
 import org.openmrs.module.rwandaemr.integration.insurance.InsuranceApprovalCheck.Procedure;
+import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalPrivileges;
 import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalRequestService;
 import org.openmrs.module.webservices.rest.SimpleObject;
 import org.springframework.stereotype.Controller;
@@ -53,11 +54,13 @@ public class InsuranceApprovalCheckRestController {
 	@ResponseBody
 	public SimpleObject getProcedures(@RequestParam("patient") String patientUuid) {
 		SimpleObject ret = new SimpleObject();
-		Patient patient = Context.getPatientService().getPatientByUuid(patientUuid);
+		boolean allowed = Context.hasPrivilege(RhipApprovalPrivileges.VIEW) || Context.hasPrivilege(RhipApprovalPrivileges.REQUEST);
+		Patient patient = allowed ? Context.getPatientService().getPatientByUuid(patientUuid) : null;
 		InsuranceApprovalCheck check = patient == null ? null : InsuranceApprovalCheck.forPatient(patient);
 		ret.add("checked", check != null);
 		ret.add("insuranceName", check == null ? null : check.getInsuranceName());
 		ret.add("canRequest", check != null && check.canRequest());
+		ret.add("cannotRequestReason", check == null ? null : check.getCannotRequestReason());
 		Map<String, Map<String, String>> procedures = new LinkedHashMap<String, Map<String, String>>();
 		if (check != null) {
 			for (Map.Entry<Integer, Procedure> entry : check.getApprovalRequiredConcepts().entrySet()) {
@@ -83,6 +86,10 @@ public class InsuranceApprovalCheckRestController {
 	public SimpleObject request(@RequestBody Map<String, Object> body) {
 		SimpleObject ret = new SimpleObject();
 		ret.add("success", false);
+		if (!Context.hasPrivilege(RhipApprovalPrivileges.REQUEST)) {
+			ret.add("message", "You are not allowed to request insurer approval");
+			return ret;
+		}
 		Encounter encounter = Context.getEncounterService().getEncounterByUuid(text(body.get("encounter")));
 		if (encounter == null) {
 			ret.add("message", "Encounter not found");
@@ -98,7 +105,7 @@ public class InsuranceApprovalCheckRestController {
 		}
 		InsuranceApprovalCheck check = InsuranceApprovalCheck.forPatient(encounter.getPatient());
 		if (check == null || !check.canRequest()) {
-			ret.add("message", check == null ? "The patient's insurance does not need approvals" : "The patient has no MMI reception");
+			ret.add("message", check == null ? "The patient's insurance does not need approvals" : check.getCannotRequestReason());
 			return ret;
 		}
 		Map<Procedure, BigDecimal> procedures = InsuranceApprovalCheck.newProcedureMap();

@@ -1,4 +1,4 @@
-package org.openmrs.module.rwandaemr.billing.verification;
+package org.openmrs.module.rwandaemr.labs;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -106,22 +106,22 @@ public class LabTestProgressLookup {
 
 	/**
 	 * Adds when the specimen was recorded and by whom: the creation of the first specimen collection encounter
-	 * linked to each order
+	 * linked to each order. Skipped when the specimen collection encounter type is not configured, since any other
+	 * observation linked to the order (a result, for one) would then be taken for the specimen record.
 	 */
 	private void addSpecimenRecorded(Map<Integer, LabTestProgress> progressByOrderId, Map<Integer, String> userNames) {
 		EncounterType specimenEncounterType = labOrderConfig.getSpecimenCollectionEncounterType();
-		StringBuilder sql = new StringBuilder("select o.order_id, e.date_created, e.creator from obs o ")
-				.append("join encounter e on e.encounter_id = o.encounter_id ")
-				.append("where o.voided = 0 and e.voided = 0 and o.order_id in (:orderIds) ");
-		if (specimenEncounterType != null) {
-			sql.append("and e.encounter_type = :encounterType ");
+		if (specimenEncounterType == null) {
+			log.debug("No specimen collection encounter type is configured, so the specimen step is not shown");
+			return;
 		}
-		sql.append("order by e.date_created, e.encounter_id");
-		NativeQuery<?> query = dbSessionFactory.getHibernateSessionFactory().getCurrentSession().createSQLQuery(sql.toString());
+		String sql = "select o.order_id, e.date_created, e.creator from obs o "
+				+ "join encounter e on e.encounter_id = o.encounter_id "
+				+ "where o.voided = 0 and e.voided = 0 and o.order_id in (:orderIds) and e.encounter_type = :encounterType "
+				+ "order by e.date_created, e.encounter_id";
+		NativeQuery<?> query = dbSessionFactory.getHibernateSessionFactory().getCurrentSession().createSQLQuery(sql);
 		query.setParameterList("orderIds", progressByOrderId.keySet());
-		if (specimenEncounterType != null) {
-			query.setParameter("encounterType", specimenEncounterType.getEncounterTypeId());
-		}
+		query.setParameter("encounterType", specimenEncounterType.getEncounterTypeId());
 		for (Object row : query.list()) {
 			Object[] values = (Object[]) row;
 			LabTestProgress progress = progressByOrderId.get(toInteger(values[0]));

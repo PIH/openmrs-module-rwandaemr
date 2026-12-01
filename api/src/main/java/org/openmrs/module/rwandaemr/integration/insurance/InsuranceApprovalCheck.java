@@ -120,8 +120,24 @@ public final class InsuranceApprovalCheck {
 	/**
 	 * @return true when the patient has an MMI reception, without which approval cannot be requested
 	 */
+	/**
+	 * @return true when the patient has an MMI reception and the user may request approvals
+	 */
 	public boolean canRequest() {
-		return receptionNumber != null;
+		return getCannotRequestReason() == null;
+	}
+
+	/**
+	 * @return why approval cannot be requested, shown next to the procedures needing it; null when it can
+	 */
+	public String getCannotRequestReason() {
+		if (receptionNumber == null) {
+			return "This patient has no MMI reception yet, so approval cannot be requested. Register the MMI reception first.";
+		}
+		if (!Context.hasPrivilege(RhipApprovalPrivileges.REQUEST)) {
+			return "You are not allowed to request insurer approval; ask a colleague who can.";
+		}
+		return null;
 	}
 
 	public String getReceptionNumber() {
@@ -215,7 +231,7 @@ public final class InsuranceApprovalCheck {
 			return null;
 		}
 		RhipApprovalRequestService service = Context.getRegisteredComponents(RhipApprovalRequestService.class).get(0);
-		return service.submitAll(lines);
+		return service.submitAll(lines, true);
 	}
 
 	/**

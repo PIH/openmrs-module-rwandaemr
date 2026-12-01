@@ -30,9 +30,10 @@ import java.util.Set;
  * Sends approval requests to RHIP (RHIP Unified Insurance Integration Guide: MMI, section 7.2).
  * <p>
  * MMI keeps one approval per reception, and a later request for the same reception changes it. So every MMI request
- * carries all the procedures the reception's approval holds: asking for a new procedure adds it to them, and asking
- * again for one already there changes its quantity. When MMI refuses a line nothing is saved on its side, so the lines
- * already held are left as they are.
+ * carries all the procedures the reception's approval holds: asking for a new procedure adds it to them. Asking again
+ * for one already there adds to its quantity when the request comes from a form or an order (more of the procedure was
+ * done), and replaces its quantity when it is changed on the approvals page. When MMI refuses a line nothing is saved
+ * on its side, so the lines already held are left as they are.
  */
 @Component
 public class RhipApprovalRequestService {
@@ -50,19 +51,23 @@ public class RhipApprovalRequestService {
 	}
 
 	/**
-	 * Requests approval for one procedure.
+	 * Requests approval for one procedure from the approvals page: a quantity entered for a procedure already on the
+	 * reception's approval replaces the one there.
 	 *
 	 * @param line the procedure, with the patient, insurance, practitioner, note and, for MMI, the reception filled in
 	 */
 	public Result submit(RhipApprovalRequestLogEntry line) {
-		return submitAll(java.util.Collections.singletonList(line));
+		return submitAll(java.util.Collections.singletonList(line), false);
 	}
 
 	/**
 	 * Requests approval for several procedures of one patient in one request, e.g. those ticked on a clinical form.
 	 * All the lines share the insurance, reception, practitioner and note of the first one.
+	 *
+	 * @param additional true when the procedures were done again (form saves and orders): the quantity of a procedure
+	 * already on the reception's approval is added to; false to replace it
 	 */
-	public Result submitAll(List<RhipApprovalRequestLogEntry> requested) {
+	public Result submitAll(List<RhipApprovalRequestLogEntry> requested, boolean additional) {
 		if (requested == null || requested.isEmpty()) {
 			return Result.failure("No procedure to request approval for.");
 		}
@@ -85,8 +90,8 @@ public class RhipApprovalRequestService {
 				same.quantity = same.quantity.max(quantity);
 			}
 			else {
-				// Asking again for a procedure already on the approval changes its quantity
-				same.quantity = quantity;
+				// Asking again for a procedure already on the approval adds to its quantity, or replaces it
+				same.quantity = additional ? same.quantity.add(quantity) : quantity;
 				same.kind = Kind.EDIT;
 			}
 		}

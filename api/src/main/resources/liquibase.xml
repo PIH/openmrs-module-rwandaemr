@@ -1306,4 +1306,31 @@
         </createIndex>
     </changeSet>
 
+    <!-- RWA-1063: every RHIP call now takes the facility FOSA ID from mohbilling.rhipVoucher.defaultFosaId. When that is
+         not set, copy it from where earlier versions read it: rwandaemr.insuranceIntegration.facilityFosaId, then
+         rwandaemr.insuranceEligibility.patientReceptionFacilityFosaIdOverride, then the FOSA ID location attribute when
+         all locations that have one share the same value. -->
+    <changeSet id="RWA-1063-copy-facility-fosa-id-to-mohbilling" author="bniyonshuti" dbms="mysql,mariadb">
+        <sql splitStatements="true">
+            SET @fosa_id := COALESCE(
+                (SELECT NULLIF(TRIM(property_value), '') FROM global_property WHERE property = 'rwandaemr.insuranceIntegration.facilityFosaId'),
+                (SELECT NULLIF(TRIM(property_value), '') FROM global_property WHERE property = 'rwandaemr.insuranceEligibility.patientReceptionFacilityFosaIdOverride'),
+                (SELECT MIN(TRIM(la.value_reference))
+                   FROM location_attribute la
+                   JOIN location_attribute_type lat ON lat.location_attribute_type_id = la.attribute_type_id
+                  WHERE lat.uuid = 'eb844bfb-b1d9-11ef-8756-0242ac120002' AND la.voided = 0 AND TRIM(la.value_reference) != ''
+                 HAVING COUNT(DISTINCT TRIM(la.value_reference)) = 1));
+
+            UPDATE global_property SET property_value = @fosa_id
+             WHERE property = 'mohbilling.rhipVoucher.defaultFosaId' AND (property_value IS NULL OR TRIM(property_value) = '')
+               AND @fosa_id IS NOT NULL;
+
+            INSERT INTO global_property (property, property_value, description, uuid)
+            SELECT 'mohbilling.rhipVoucher.defaultFosaId', @fosa_id, 'Facility FOSA ID sent on every RHIP call', UUID()
+              FROM DUAL
+             WHERE @fosa_id IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM global_property WHERE property = 'mohbilling.rhipVoucher.defaultFosaId');
+        </sql>
+    </changeSet>
+
 </databaseChangeLog>

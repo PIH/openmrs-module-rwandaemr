@@ -1496,7 +1496,9 @@
 
     function submitRhipVoucher(form) {
         var action = jq(form).find("input[name=action]").val();
-        var prompt = action === "confirm"
+        var prompt = action === "clearance"
+            ? "Are you sure you want to send payment clearance SMS to this patient?"
+            : action === "confirm"
             ? "Are you sure you want to confirm and close this RHIP voucher?"
             : "Are you sure you want to send the RHIP voucher for this global bill?";
         if (!confirm(prompt)) {
@@ -1535,11 +1537,11 @@
             </div>
             <div class="rhip-field">
                 <label for="dischargeStartDate">From</label>
-                <input id="dischargeStartDate" type="date" name="dischargeStartDate" value="${ dischargeStartDate }"/>
+                <input id="dischargeStartDate" type="date" name="dischargeStartDate" value="${ ui.encodeHtmlAttribute(dischargeStartDate) }"/>
             </div>
             <div class="rhip-field">
                 <label for="dischargeEndDate">To</label>
-                <input id="dischargeEndDate" type="date" name="dischargeEndDate" value="${ dischargeEndDate }"/>
+                <input id="dischargeEndDate" type="date" name="dischargeEndDate" value="${ ui.encodeHtmlAttribute(dischargeEndDate) }"/>
             </div>
             <div class="rhip-field">
                 <label for="status">Submission Status</label>
@@ -1554,7 +1556,7 @@
             <div class="rhip-field">
                 <label for="insuranceId">Insurance</label>
                 <% if (insuranceLocked) { %>
-                    <input type="hidden" name="insuranceId" value="${ insuranceId }"/>
+                    <input type="hidden" name="insuranceId" value="${ ui.encodeHtmlAttribute(insuranceId) }"/>
                 <% } %>
                 <select id="insuranceId" ${ insuranceLocked ? 'disabled="disabled" title="You can only see the bills of the insurance you verify for"' : 'name="insuranceId"' }>
                     <% if (!insuranceLimited) { %>
@@ -1616,14 +1618,14 @@
         <form method="post" action="${ ui.pageLink("rwandaemr", "admin/rhipVoucherSubmissions") }"
               onsubmit="return submitRhipInsurerBulk(this, ${ insurerBulk.ready });">
             <input type="hidden" name="action" value="submitAllInsurerReviews"/>
-            <input type="hidden" name="dischargeStartDate" value="${ dischargeStartDate }"/>
-            <input type="hidden" name="dischargeEndDate" value="${ dischargeEndDate }"/>
-            <input type="hidden" name="dateType" value="${ dateType }"/>
-            <input type="hidden" name="insuranceId" value="${ insuranceId }"/>
-            <input type="hidden" name="status" value="${ status }"/>
+            <input type="hidden" name="dischargeStartDate" value="${ ui.encodeHtmlAttribute(dischargeStartDate) }"/>
+            <input type="hidden" name="dischargeEndDate" value="${ ui.encodeHtmlAttribute(dischargeEndDate) }"/>
+            <input type="hidden" name="dateType" value="${ ui.encodeHtmlAttribute(dateType) }"/>
+            <input type="hidden" name="insuranceId" value="${ ui.encodeHtmlAttribute(insuranceId) }"/>
+            <input type="hidden" name="status" value="${ ui.encodeHtmlAttribute(status) }"/>
             <input type="hidden" name="query" value="${ ui.encodeHtmlAttribute(query) }"/>
-            <input type="hidden" name="sortBy" value="${ sortBy }"/>
-            <input type="hidden" name="sortDirection" value="${ sortDirection }"/>
+            <input type="hidden" name="sortBy" value="${ ui.encodeHtmlAttribute(sortBy) }"/>
+            <input type="hidden" name="sortDirection" value="${ ui.encodeHtmlAttribute(sortDirection) }"/>
             <input type="hidden" name="page" value="${ page }"/>
             <input type="hidden" name="pageSize" value="${ pageSize }"/>
             <button type="submit" class="rhip-btn-submit" ${ insurerBulk.ready == 0 ? 'disabled="disabled" title="No bill waiting for the insurer has every item decided"' : '' }>
@@ -1646,14 +1648,14 @@
         <form method="post" action="${ ui.pageLink("rwandaemr", "admin/rhipVoucherSubmissions") }"
               onsubmit="return submitRhipBulkSend(this, ${ bulkSend.ready });">
             <input type="hidden" name="action" value="sendAllToInsurer"/>
-            <input type="hidden" name="dischargeStartDate" value="${ dischargeStartDate }"/>
-            <input type="hidden" name="dischargeEndDate" value="${ dischargeEndDate }"/>
-            <input type="hidden" name="dateType" value="${ dateType }"/>
-            <input type="hidden" name="insuranceId" value="${ insuranceId }"/>
-            <input type="hidden" name="status" value="${ status }"/>
+            <input type="hidden" name="dischargeStartDate" value="${ ui.encodeHtmlAttribute(dischargeStartDate) }"/>
+            <input type="hidden" name="dischargeEndDate" value="${ ui.encodeHtmlAttribute(dischargeEndDate) }"/>
+            <input type="hidden" name="dateType" value="${ ui.encodeHtmlAttribute(dateType) }"/>
+            <input type="hidden" name="insuranceId" value="${ ui.encodeHtmlAttribute(insuranceId) }"/>
+            <input type="hidden" name="status" value="${ ui.encodeHtmlAttribute(status) }"/>
             <input type="hidden" name="query" value="${ ui.encodeHtmlAttribute(query) }"/>
-            <input type="hidden" name="sortBy" value="${ sortBy }"/>
-            <input type="hidden" name="sortDirection" value="${ sortDirection }"/>
+            <input type="hidden" name="sortBy" value="${ ui.encodeHtmlAttribute(sortBy) }"/>
+            <input type="hidden" name="sortDirection" value="${ ui.encodeHtmlAttribute(sortDirection) }"/>
             <input type="hidden" name="page" value="${ page }"/>
             <input type="hidden" name="pageSize" value="${ pageSize }"/>
             <button type="submit" class="rhip-btn-submit" ${ bulkSend.ready == 0 ? 'disabled="disabled" title="No bill in this period has every item decided"' : '' }>
@@ -1695,6 +1697,7 @@
                     <th>Status</th>
                     <th>Verification</th>
                     <th>Payment</th>
+                    <th>Clearance SMS</th>
                     <th>Last Attempt</th>
                     <th>Actions</th>
                 </tr>
@@ -1716,14 +1719,14 @@
                     def itemNames = [:]
                     def hiddenFilters = """
                         <input type="hidden" name="globalBillId" value="${ globalBillId }"/>
-                        <input type="hidden" name="dischargeStartDate" value="${ dischargeStartDate }"/>
-                        <input type="hidden" name="dischargeEndDate" value="${ dischargeEndDate }"/>
-                        <input type="hidden" name="dateType" value="${ dateType }"/>
-                        <input type="hidden" name="insuranceId" value="${ insuranceId }"/>
-                        <input type="hidden" name="status" value="${ status }"/>
+                        <input type="hidden" name="dischargeStartDate" value="${ ui.encodeHtmlAttribute(dischargeStartDate) }"/>
+                        <input type="hidden" name="dischargeEndDate" value="${ ui.encodeHtmlAttribute(dischargeEndDate) }"/>
+                        <input type="hidden" name="dateType" value="${ ui.encodeHtmlAttribute(dateType) }"/>
+                        <input type="hidden" name="insuranceId" value="${ ui.encodeHtmlAttribute(insuranceId) }"/>
+                        <input type="hidden" name="status" value="${ ui.encodeHtmlAttribute(status) }"/>
                         <input type="hidden" name="query" value="${ ui.encodeHtmlAttribute(query) }"/>
-                        <input type="hidden" name="sortBy" value="${ sortBy }"/>
-                        <input type="hidden" name="sortDirection" value="${ sortDirection }"/>
+                        <input type="hidden" name="sortBy" value="${ ui.encodeHtmlAttribute(sortBy) }"/>
+                        <input type="hidden" name="sortDirection" value="${ ui.encodeHtmlAttribute(sortDirection) }"/>
                         <input type="hidden" name="page" value="${ page }"/>
                         <input type="hidden" name="pageSize" value="${ pageSize }"/>
                     """
@@ -1777,21 +1780,38 @@
                             <span class="rhip-chip rhip-chip-${ row.paymentStatusClass }">${ row.paymentStatusLabel }</span>
                             <div class="rhip-muted">${ row.patientBillCount } bill(s)</div>
                         </td>
+                        <td>
+                            <% if (row.clearanceStatus) { %>
+                                <span class="rhip-chip rhip-chip-${ ui.encodeHtmlAttribute(row.clearanceStatus) }" title="${ ui.encodeHtmlAttribute(row.clearanceMessage) }">${ ui.format(row.clearanceStatus) }</span>
+                                <div class="rhip-muted">${ row.clearanceDate ? ui.formatDatePretty(row.clearanceDate) : "" }</div>
+                            <% } else { %>
+                                <span class="rhip-muted">Not sent</span>
+                            <% } %>
+                        </td>
                         <td>${ row.lastSubmissionDate ? ui.formatDatePretty(row.lastSubmissionDate) : "" }</td>
                         <td class="rhip-actions" onclick="event.stopPropagation();">
                             <div class="rhip-action-group">
+                            <% if (canSendClearance) { %>
+                                <form method="post" action="${ ui.pageLink("rwandaemr", "admin/rhipVoucherSubmissions") }" onsubmit="return submitRhipVoucher(this);">
+                                    <input type="hidden" name="action" value="clearance"/>
+                                    ${ hiddenFilters }
+                                    <button class="confirm" type="submit" ${ row.allPatientBillsPaid ? "" : "disabled=\"disabled\"" } title="${ row.allPatientBillsPaid ? "Send payment clearance SMS" : "Available only when all patient bills are paid" }" aria-label="${ row.allPatientBillsPaid ? "Send payment clearance SMS" : "Available only when all patient bills are paid" }">
+                                        <i class="icon-phone"></i>
+                                    </button>
+                                </form>
+                            <% } %>
                             <% if (row.effectiveStatus == "NOT_SENT" && canSend) { %>
                                 <form method="post" action="${ ui.pageLink("rwandaemr", "admin/rhipVoucherSubmissions") }" onsubmit="return submitRhipVoucher(this);">
                                     <input type="hidden" name="action" value="send"/>
                                     <input type="hidden" name="globalBillId" value="${ globalBillId }"/>
-                                    <input type="hidden" name="dischargeStartDate" value="${ dischargeStartDate }"/>
-                                    <input type="hidden" name="dischargeEndDate" value="${ dischargeEndDate }"/>
-                                    <input type="hidden" name="dateType" value="${ dateType }"/>
-                                    <input type="hidden" name="insuranceId" value="${ insuranceId }"/>
-                                    <input type="hidden" name="status" value="${ status }"/>
+                                    <input type="hidden" name="dischargeStartDate" value="${ ui.encodeHtmlAttribute(dischargeStartDate) }"/>
+                                    <input type="hidden" name="dischargeEndDate" value="${ ui.encodeHtmlAttribute(dischargeEndDate) }"/>
+                                    <input type="hidden" name="dateType" value="${ ui.encodeHtmlAttribute(dateType) }"/>
+                                    <input type="hidden" name="insuranceId" value="${ ui.encodeHtmlAttribute(insuranceId) }"/>
+                                    <input type="hidden" name="status" value="${ ui.encodeHtmlAttribute(status) }"/>
                                     <input type="hidden" name="query" value="${ ui.encodeHtmlAttribute(query) }"/>
-                                    <input type="hidden" name="sortBy" value="${ sortBy }"/>
-                                    <input type="hidden" name="sortDirection" value="${ sortDirection }"/>
+                                    <input type="hidden" name="sortBy" value="${ ui.encodeHtmlAttribute(sortBy) }"/>
+                                    <input type="hidden" name="sortDirection" value="${ ui.encodeHtmlAttribute(sortDirection) }"/>
                                     <input type="hidden" name="page" value="${ page }"/>
                                     <input type="hidden" name="pageSize" value="${ pageSize }"/>
                                     <button class="primary" type="submit" title="Send RHIP voucher" aria-label="Send RHIP voucher">
@@ -1804,14 +1824,14 @@
                                       data-global-bill-id="${ globalBillId }">
                                     <input type="hidden" name="action" value="confirm"/>
                                     <input type="hidden" name="globalBillId" value="${ globalBillId }"/>
-                                    <input type="hidden" name="dischargeStartDate" value="${ dischargeStartDate }"/>
-                                    <input type="hidden" name="dischargeEndDate" value="${ dischargeEndDate }"/>
-                                    <input type="hidden" name="dateType" value="${ dateType }"/>
-                                    <input type="hidden" name="insuranceId" value="${ insuranceId }"/>
-                                    <input type="hidden" name="status" value="${ status }"/>
+                                    <input type="hidden" name="dischargeStartDate" value="${ ui.encodeHtmlAttribute(dischargeStartDate) }"/>
+                                    <input type="hidden" name="dischargeEndDate" value="${ ui.encodeHtmlAttribute(dischargeEndDate) }"/>
+                                    <input type="hidden" name="dateType" value="${ ui.encodeHtmlAttribute(dateType) }"/>
+                                    <input type="hidden" name="insuranceId" value="${ ui.encodeHtmlAttribute(insuranceId) }"/>
+                                    <input type="hidden" name="status" value="${ ui.encodeHtmlAttribute(status) }"/>
                                     <input type="hidden" name="query" value="${ ui.encodeHtmlAttribute(query) }"/>
-                                    <input type="hidden" name="sortBy" value="${ sortBy }"/>
-                                    <input type="hidden" name="sortDirection" value="${ sortDirection }"/>
+                                    <input type="hidden" name="sortBy" value="${ ui.encodeHtmlAttribute(sortBy) }"/>
+                                    <input type="hidden" name="sortDirection" value="${ ui.encodeHtmlAttribute(sortDirection) }"/>
                                     <input type="hidden" name="page" value="${ page }"/>
                                     <input type="hidden" name="pageSize" value="${ pageSize }"/>
                                     <button class="confirm" type="submit" title="Confirm RHIP voucher" aria-label="Confirm RHIP voucher">
@@ -1823,14 +1843,14 @@
                                 <form method="post" action="${ ui.pageLink("rwandaemr", "admin/rhipVoucherSubmissions") }" onsubmit="return submitRhipVoucher(this);">
                                     <input type="hidden" name="action" value="retry"/>
                                     <input type="hidden" name="globalBillId" value="${ globalBillId }"/>
-                                    <input type="hidden" name="dischargeStartDate" value="${ dischargeStartDate }"/>
-                                    <input type="hidden" name="dischargeEndDate" value="${ dischargeEndDate }"/>
-                                    <input type="hidden" name="dateType" value="${ dateType }"/>
-                                    <input type="hidden" name="insuranceId" value="${ insuranceId }"/>
-                                    <input type="hidden" name="status" value="${ status }"/>
+                                    <input type="hidden" name="dischargeStartDate" value="${ ui.encodeHtmlAttribute(dischargeStartDate) }"/>
+                                    <input type="hidden" name="dischargeEndDate" value="${ ui.encodeHtmlAttribute(dischargeEndDate) }"/>
+                                    <input type="hidden" name="dateType" value="${ ui.encodeHtmlAttribute(dateType) }"/>
+                                    <input type="hidden" name="insuranceId" value="${ ui.encodeHtmlAttribute(insuranceId) }"/>
+                                    <input type="hidden" name="status" value="${ ui.encodeHtmlAttribute(status) }"/>
                                     <input type="hidden" name="query" value="${ ui.encodeHtmlAttribute(query) }"/>
-                                    <input type="hidden" name="sortBy" value="${ sortBy }"/>
-                                    <input type="hidden" name="sortDirection" value="${ sortDirection }"/>
+                                    <input type="hidden" name="sortBy" value="${ ui.encodeHtmlAttribute(sortBy) }"/>
+                                    <input type="hidden" name="sortDirection" value="${ ui.encodeHtmlAttribute(sortDirection) }"/>
                                     <input type="hidden" name="page" value="${ page }"/>
                                     <input type="hidden" name="pageSize" value="${ pageSize }"/>
                                     <button class="retry" type="submit" title="Retry RHIP voucher" aria-label="Retry RHIP voucher">
@@ -1847,7 +1867,7 @@
                         </td>
                     </tr>
                     <tr id="rhip-detail-${ globalBillId }" class="rhip-detail-row" ${ openGlobalBillId == globalBillId ? 'style="display: table-row;"' : '' }>
-                        <td colspan="13">
+                        <td colspan="14">
                             <div class="rhip-detail-grid">
                                 <div class="rhip-detail-card">
                                     <h4>Global Bill Summary</h4>

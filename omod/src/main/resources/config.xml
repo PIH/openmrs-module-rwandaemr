@@ -161,11 +161,11 @@
 
 	<privilege>
 		<name>Billing RHIP Approval - View</name>
-		<description>View the RHIP approval request page</description>
+		<description>View the RHIP approval request page, and which procedures need approval on clinical forms and order pages</description>
 	</privilege>
 	<privilege>
 		<name>Billing RHIP Approval - Request</name>
-		<description>Submit RHIP approval requests</description>
+		<description>Submit RHIP approval requests, from the approvals page or when saving a clinical form or order that needs approval (give it to clinicians)</description>
 	</privilege>
 	<privilege>
 		<name>Billing RHIP Approval - Check Status</name>
