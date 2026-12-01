@@ -119,8 +119,13 @@ public class RadiologyQueueService {
 		return rows;
 	}
 
+	private org.hibernate.Session session() {
+		return dbSessionFactory.getHibernateSessionFactory().getCurrentSession();
+	}
+
 	/**
-	 * Records when each study was sent to PACS: its first new order message that PACS accepted or did not answer.  Studies
+	 * Records when each study was sent to PACS.  The PACS message log is not mapped with Hibernate, so it is read with
+	 * SQL: its first new order message that PACS accepted or did not answer.  Studies
 	 * sent before messages were logged have no time.
 	 */
 	private void setSentTimes(List<RadiologyQueueRow> rows) {
@@ -153,24 +158,14 @@ public class RadiologyQueueService {
 		if (orderables.isEmpty()) {
 			return ret;
 		}
-		List<Integer> conceptIds = new ArrayList<Integer>();
-		for (Concept concept : orderables) {
-			conceptIds.add(concept.getConceptId());
-		}
-		NativeQuery<?> query = dbSessionFactory.getHibernateSessionFactory().getCurrentSession().createSQLQuery(
-				"select o.order_id from orders o where o.voided = 0 and o.order_action <> 'DISCONTINUE' " +
-						"and o.concept_id in (:conceptIds) and o.date_created between :fromDate and :toDate " +
-						"order by o.date_created, o.order_id");
-		query.setParameterList("conceptIds", conceptIds);
-		query.setParameter("fromDate", fromDate);
-		query.setParameter("toDate", toDate);
-		for (Object orderId : query.list()) {
-			Order order = orderService.getOrder(((Number) orderId).intValue());
-			if (order instanceof TestOrder) {
-				ret.add((TestOrder) order);
-			}
-		}
-		return ret;
+		return session().createQuery("from TestOrder o where o.voided = false and o.action <> :discontinue " +
+						"and o.concept in (:orderables) and o.dateCreated between :fromDate and :toDate " +
+						"order by o.dateCreated, o.orderId", TestOrder.class)
+				.setParameter("discontinue", Order.Action.DISCONTINUE)
+				.setParameterList("orderables", orderables)
+				.setParameter("fromDate", fromDate)
+				.setParameter("toDate", toDate)
+				.list();
 	}
 
 	/**
@@ -183,45 +178,40 @@ public class RadiologyQueueService {
 		if (orderables.isEmpty() || result == null) {
 			return ret;
 		}
-		List<Integer> conceptIds = new ArrayList<Integer>();
-		for (Concept concept : orderables) {
-			conceptIds.add(concept.getConceptId());
-		}
-		NativeQuery<?> query = dbSessionFactory.getHibernateSessionFactory().getCurrentSession().createSQLQuery(
-				"select distinct o.order_id, o.encounter_id, o.accession_number from obs ob " +
-						"join orders o on o.order_id = ob.order_id " +
-						"left join encounter e on e.encounter_id = ob.encounter_id " +
-						"where ob.voided = 0 and ob.concept_id = :resultConceptId " +
-						"and o.voided = 0 and o.order_action <> 'DISCONTINUE' and o.concept_id in (:conceptIds) " +
-						"and coalesce(e.encounter_datetime, ob.obs_datetime) between :fromDate and :toDate");
-		query.setParameter("resultConceptId", result.getConceptId());
-		query.setParameterList("conceptIds", conceptIds);
-		query.setParameter("fromDate", fromDate);
-		query.setParameter("toDate", toDate);
+		List<Object[]> results = session().createQuery("select distinct o.orderId, o.encounter.encounterId, o.accessionNumber " +
+						"from Obs ob join ob.order o left join ob.encounter e " +
+						"where ob.voided = false and ob.concept = :result " +
+						"and o.voided = false and o.action <> :discontinue and o.concept in (:orderables) " +
+						"and coalesce(e.encounterDatetime, ob.obsDatetime) between :fromDate and :toDate", Object[].class)
+				.setParameter("result", result)
+				.setParameter("discontinue", Order.Action.DISCONTINUE)
+				.setParameterList("orderables", orderables)
+				.setParameter("fromDate", fromDate)
+				.setParameter("toDate", toDate)
+				.list();
 		Set<Integer> orderIds = new HashSet<Integer>();
 		Set<String> studyKeys = new HashSet<String>();
 		Set<Integer> encounterIds = new HashSet<Integer>();
-		for (Object row : query.list()) {
-			Object[] values = (Object[]) row;
-			orderIds.add(((Number) values[0]).intValue());
+		for (Object[] values : results) {
+			orderIds.add((Integer) values[0]);
 			if (values[1] != null && StringUtils.isNotBlank((String) values[2])) {
-				encounterIds.add(((Number) values[1]).intValue());
+				encounterIds.add((Integer) values[1]);
 				studyKeys.add(values[1] + ":" + values[2]);
 			}
 		}
 
 		// The other tests of the same studies, so that each study's row is complete
 		if (!encounterIds.isEmpty()) {
-			NativeQuery<?> studyQuery = dbSessionFactory.getHibernateSessionFactory().getCurrentSession().createSQLQuery(
-					"select o.order_id, o.encounter_id, o.accession_number from orders o " +
-							"where o.voided = 0 and o.order_action <> 'DISCONTINUE' and o.concept_id in (:conceptIds) " +
-							"and o.encounter_id in (:encounterIds) and o.accession_number is not null");
-			studyQuery.setParameterList("conceptIds", conceptIds);
-			studyQuery.setParameterList("encounterIds", encounterIds);
-			for (Object row : studyQuery.list()) {
-				Object[] values = (Object[]) row;
+			List<Object[]> studyTests = session().createQuery("select o.orderId, o.encounter.encounterId, o.accessionNumber " +
+							"from Order o where o.voided = false and o.action <> :discontinue and o.concept in (:orderables) " +
+							"and o.encounter.encounterId in (:encounterIds) and o.accessionNumber is not null", Object[].class)
+					.setParameter("discontinue", Order.Action.DISCONTINUE)
+					.setParameterList("orderables", orderables)
+					.setParameterList("encounterIds", encounterIds)
+					.list();
+			for (Object[] values : studyTests) {
 				if (studyKeys.contains(values[1] + ":" + values[2])) {
-					orderIds.add(((Number) values[0]).intValue());
+					orderIds.add((Integer) values[0]);
 				}
 			}
 		}
@@ -445,17 +435,16 @@ public class RadiologyQueueService {
 		if (creatinine == null) {
 			return ret;
 		}
-		NativeQuery<?> query = dbSessionFactory.getHibernateSessionFactory().getCurrentSession().createSQLQuery(
-				"select o.person_id, o.value_numeric, o.value_text, o.obs_datetime from obs o " +
-						"where o.concept_id = :conceptId and o.voided = 0 and o.person_id in (:patientIds) " +
-						"and (o.value_numeric is not null or o.value_text is not null) " +
-						"order by o.person_id, o.obs_datetime desc, o.obs_id desc");
-		query.setParameter("conceptId", creatinine.getConceptId());
-		query.setParameterList("patientIds", patientIds);
+		List<Object[]> results = session().createQuery("select ob.person.personId, ob.valueNumeric, ob.valueText, ob.obsDatetime " +
+						"from Obs ob where ob.concept = :creatinine and ob.voided = false and ob.person.personId in (:patientIds) " +
+						"and (ob.valueNumeric is not null or ob.valueText is not null) " +
+						"order by ob.person.personId, ob.obsDatetime desc, ob.obsId desc", Object[].class)
+				.setParameter("creatinine", creatinine)
+				.setParameterList("patientIds", patientIds)
+				.list();
 		ConceptNumeric numeric = Context.getConceptService().getConceptNumeric(creatinine.getConceptId());
-		for (Object result : query.list()) {
-			Object[] values = (Object[]) result;
-			Integer patientId = ((Number) values[0]).intValue();
+		for (Object[] values : results) {
+			Integer patientId = (Integer) values[0];
 			if (!ret.containsKey(patientId)) {
 				ret.put(patientId, toCreatinine(values[1] == null ? null : ((Number) values[1]).doubleValue(),
 						(String) values[2], (Date) values[3], numeric));
