@@ -25,19 +25,19 @@
 		<property name="requestedQuantity" type="java.math.BigDecimal" column="requested_quantity" precision="20" scale="2"/>
 		<property name="requestedUnitPrice" type="java.math.BigDecimal" column="requested_unit_price" precision="20" scale="2"/>
 		<property name="diagnosisIds" type="java.lang.String" column="diagnosis_ids" length="500"/>
-		<property name="clinicalKnowledge" type="text" column="clinical_knowledge"/>
+		<property name="clinicalKnowledge" type="text" column="clinical_knowledge" length="65535"/>
 		<property name="practitionerLicenseNumber" type="java.lang.String" column="practitioner_license_number" length="100"/>
 		<property name="approvalCode" type="java.lang.String" column="approval_code" length="100"/>
 		<property name="approvalStatus" type="java.lang.String" column="approval_status" length="50" not-null="true"/>
-		<property name="message" type="text" column="message"/>
-		<property name="requestPayload" type="text" column="request_payload"/>
-		<property name="responsePayload" type="text" column="response_payload"/>
+		<property name="message" type="text" column="message" length="65535"/>
+		<property name="requestPayload" type="text" column="request_payload" length="65535"/>
+		<property name="responsePayload" type="text" column="response_payload" length="65535"/>
 		<property name="responseCode" type="java.lang.Integer" column="response_code"/>
 		<property name="automaticStatusCheckCount" type="java.lang.Integer" column="automatic_status_check_count"/>
 		<property name="dateRequested" type="java.util.Date" column="date_requested"/>
 		<property name="approvedQuantity" type="java.math.BigDecimal" column="approved_quantity" precision="20" scale="2"/>
 		<property name="approvedUnitPrice" type="java.math.BigDecimal" column="approved_unit_price" precision="20" scale="2"/>
-		<property name="decisionReason" type="text" column="decision_reason"/>
+		<property name="decisionReason" type="text" column="decision_reason" length="65535"/>
 		<property name="billed" type="java.lang.Boolean" column="billed"/>
 		<property name="decidedBy" type="java.lang.String" column="decided_by" length="255"/>
 		<property name="decidedAt" type="java.lang.String" column="decided_at" length="50"/>
@@ -67,14 +67,14 @@
 		<property name="facilityFosaId" type="java.lang.String" column="facility_fosa_id" length="50"/>
 		<property name="patientType" type="java.lang.String" column="patient_type" length="50"/>
 		<property name="prescriptionRequired" type="java.lang.Boolean" column="prescription_required" not-null="true"/>
-		<property name="requestPayload" type="text" column="request_payload"/>
-		<property name="responsePayload" type="text" column="response_payload"/>
+		<property name="requestPayload" type="text" column="request_payload" length="65535"/>
+		<property name="responsePayload" type="text" column="response_payload" length="65535"/>
 		<property name="responseCode" type="java.lang.Integer" column="response_code"/>
 		<property name="status" type="java.lang.String" column="status" length="50" not-null="true"/>
 		<property name="receptionNumber" type="java.lang.String" column="reception_number" length="100"/>
 		<property name="bpCode" type="java.lang.String" column="bp_code" length="100"/>
 		<property name="receptionStatus" type="java.lang.String" column="reception_status" length="100"/>
-		<property name="errorMessage" type="text" column="error_message"/>
+		<property name="errorMessage" type="text" column="error_message" length="65535"/>
 		<many-to-one name="creator" class="org.openmrs.User" column="creator"/>
 		<property name="dateCreated" type="java.util.Date" column="date_created" not-null="true"/>
 		<many-to-one name="changedBy" class="org.openmrs.User" column="changed_by"/>
