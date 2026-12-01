@@ -17,6 +17,8 @@ import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,12 +35,28 @@ import java.util.Set;
  * <p>
  * The form's layout is read from its HTML Form Entry XML: a question's row is the nearest element with class "row", its
  * label the element with class "lbl" in that row, and its section the legend of its fieldset.
+ * <p>
+ * Each question shows its own answer: a question inside an obsgroup is answered by the obs of the group recorded for
+ * that obsgroup (the groups of a concept are matched to the obsgroups of that concept in the order of the form), and a
+ * question used more than once takes one answer each time, in the order they were recorded.  HTML Form Entry only
+ * records the obsgroups that were answered, so when only a later obsgroup is answered its answers could be shown under
+ * an earlier one; give the questions a controlId, which HTML Form Entry records on their obs, to match them exactly.
  */
 public class RadiologyFormReportText {
 
 	private final Document form;
 
-	private final Collection<Obs> observations;
+	private final List<Obs> observations;
+
+	/**
+	 * The obs group recorded for each obsgroup tag of the form
+	 */
+	private final Map<Element, Obs> groupsByTag = new HashMap<Element, Obs>();
+
+	/**
+	 * The number of answered questions shown
+	 */
+	private int answeredLines = 0;
 
 	private final Locale locale;
 
@@ -50,12 +68,48 @@ public class RadiologyFormReportText {
 	private RadiologyFormReportText(String formXml, Collection<Obs> observations, Locale locale) {
 		this.form = Jsoup.parse(StringUtils.defaultString(formXml), "", Parser.xmlParser());
 		this.observations = new ArrayList<Obs>();
+		List<Obs> groups = new ArrayList<Obs>();
 		for (Obs obs : observations) {
-			if (!obs.getVoided() && !obs.isObsGrouping()) {
-				this.observations.add(obs);
+			if (!obs.getVoided()) {
+				(obs.isObsGrouping() ? groups : this.observations).add(obs);
 			}
 		}
+		// In the order they were recorded, which is the order of the form
+		Comparator<Obs> recorded = Comparator.comparing(Obs::getObsId, Comparator.nullsLast(Comparator.naturalOrder()));
+		this.observations.sort(recorded);
+		groups.sort(recorded);
 		this.locale = locale == null ? Locale.ENGLISH : locale;
+		matchGroups(groups);
+	}
+
+	/**
+	 * Matches the obs groups to the obsgroup tags of the form: the groups of a concept to its obsgroup tags, in order
+	 */
+	private void matchGroups(List<Obs> groups) {
+		Set<Obs> matched = new HashSet<Obs>();
+		for (Element tag : form.getElementsByTag("obsgroup")) {
+			String conceptRef = getAttribute(tag, "groupingConceptId");
+			Obs parent = tag.parents().stream().filter(e -> e.tagName().equalsIgnoreCase("obsgroup")).findFirst()
+					.map(groupsByTag::get).orElse(null);
+			for (Obs group : groups) {
+				if (!matched.contains(group) && matches(group.getConcept(), conceptRef)
+						&& (parent == null ? group.getObsGroup() == null || !groups.contains(group.getObsGroup())
+						: parent.equals(group.getObsGroup()))) {
+					matched.add(group);
+					groupsByTag.put(tag, group);
+					break;
+				}
+			}
+		}
+	}
+
+	/**
+	 * @return true if the form has at least one answered question, so it makes a report
+	 */
+	public static boolean hasAnswers(String formXml, Collection<Obs> observations) {
+		RadiologyFormReportText text = new RadiologyFormReportText(formXml, observations, null);
+		text.build();
+		return text.answeredLines > 0;
 	}
 
 	/**
@@ -115,6 +169,7 @@ public class RadiologyFormReportText {
 	}
 
 	private void appendLine(StringBuilder html, String label, String value) {
+		answeredLines++;
 		html.append("<p>");
 		if (StringUtils.isNotBlank(label)) {
 			html.append("<b>").append(Encode.forHtml(label)).append(":</b> ");
@@ -182,8 +237,25 @@ public class RadiologyFormReportText {
 			return ret;
 		}
 		String checkboxAnswer = getAttribute(tag, "answerConceptId");
+		// A question with a controlId is matched to the obs HTML Form Entry recorded for it; the others by obsgroup
+		String controlId = getAttribute(tag, "controlId");
+		Element groupTag = tag.parents().stream().filter(e -> e.tagName().equalsIgnoreCase("obsgroup")).findFirst().orElse(null);
+		Obs group = groupTag == null ? null : groupsByTag.get(groupTag);
+		if (controlId == null && groupTag != null && group == null) {
+			return ret;
+		}
 		for (Obs obs : observations) {
 			if (shown.contains(obs) || !matches(obs.getConcept(), conceptRef)) {
+				continue;
+			}
+			if (controlId != null) {
+				String path = obs.getFormFieldPath();
+				if (path == null || !path.contains("/" + controlId + "-")) {
+					continue;
+				}
+			}
+			// Only the obs recorded for this question's own obsgroup, or outside any group for a question outside one
+			else if (group != null ? !group.equals(obs.getObsGroup()) : obs.getObsGroup() != null) {
 				continue;
 			}
 			if (checkboxAnswer != null) {
@@ -198,6 +270,8 @@ public class RadiologyFormReportText {
 			if (StringUtils.isNotBlank(value)) {
 				shown.add(obs);
 				ret.add(value);
+				// A question records one answer; a question used again on the form takes the next one
+				break;
 			}
 		}
 		return ret;

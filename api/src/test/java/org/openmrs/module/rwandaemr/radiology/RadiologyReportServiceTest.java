@@ -202,8 +202,15 @@ public class RadiologyReportServiceTest extends BaseHL7TranslatorTest {
 			protected void saveObs(Obs obs) {
 				rwandaEmrService.addObsForOrder(obs.getOrder(), obs);
 			}
+
+			@Override
+			protected boolean canEnterReports() {
+				return canEnterReports;
+			}
 		};
 	}
+
+	private boolean canEnterReports = true;
 
 	private void configureReportForm() {
 		when(administrationService.getGlobalProperty(RadiologyConfig.GP_REPORT_FORMS, "")).thenReturn(
@@ -275,6 +282,48 @@ public class RadiologyReportServiceTest extends BaseHL7TranslatorTest {
 		assertThat(formService.getReport(testOrder).getText(), containsString("2 - Benign"));
 		assertThat(encounter.getObsAtTopLevel(false).stream()
 				.filter(o -> radiologyAccessionNumber.equals(o.getConcept())).count(), equalTo(1L));
+	}
+
+	@Test
+	public void shouldNotRecordAFormWithNoAnswerAsAReport() {
+		configureReportForm();
+		Form form = new Form();
+		form.setUuid(FORM_UUID);
+		RadiologyReportService formService = formService(form);
+		addImages();
+		Encounter encounter = new Encounter(900);
+		encounter.setPatient(testOrder.getPatient());
+		encounter.setForm(form);
+
+		IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+				() -> formService.saveFormReport(testOrder, encounter, FORM_XML));
+		assertThat(e.getMessage(), containsString("cannot be empty"));
+		assertThat(formService.getReport(testOrder), nullValue());
+		assertThat(formService.getReportedOrder(encounter), nullValue());
+	}
+
+	@Test
+	public void shouldLeaveTheReportAndItsRadiologistAsTheyAreWhenAnEditDoesNotChangeIt() {
+		configureReportForm();
+		Form form = new Form();
+		form.setUuid(FORM_UUID);
+		RadiologyReportService formService = formService(form);
+		addImages();
+		Encounter encounter = formEncounter(form, concept("birads", "BI-RADS"), concept("b4", "Category 4"));
+		assertThat(formService.saveFormReport(testOrder, encounter, FORM_XML), equalTo(true));
+		linkSavedReport();
+
+		// Someone who can't enter reports edits a field that is not part of the report
+		canEnterReports = false;
+		assertThat(formService.saveFormReport(testOrder, encounter, FORM_XML), equalTo(false));
+
+		// Changing the report needs the privilege
+		encounter.getObsAtTopLevel(false).stream().filter(o -> "birads".equals(o.getConcept().getUuid())).findFirst().get()
+				.setValueCoded(concept("b2", "Category 2"));
+		IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+				() -> formService.saveFormReport(testOrder, encounter, FORM_XML));
+		assertThat(e.getMessage(), containsString("permission"));
+		assertThat(formService.getReport(testOrder).getText(), containsString("4 - Suspicious"));
 	}
 
 	@Test

@@ -115,6 +115,70 @@ public class RadiologyFormReportTextTest {
 				"II. Reason for US\nPregnant?: No"));
 	}
 
+	/**
+	 * Two lesions on one form, each in its own obsgroup with the same size question
+	 */
+	private static final String LESIONS_FORM = "<htmlform formName=\"Lesions\"><h2>Lesions</h2>" +
+			"<fieldset><legend>Left lesion</legend><obsgroup groupingConceptId=\"lesion\">" +
+			"<div class=\"row\"><span class=\"lbl\">Size</span><obs conceptId=\"size\"/> cm</div>" +
+			"</obsgroup></fieldset>" +
+			"<fieldset><legend>Right lesion</legend><obsgroup groupingConceptId=\"lesion\">" +
+			"<div class=\"row\"><span class=\"lbl\">Size</span><obs conceptId=\"size\"/> cm</div>" +
+			"</obsgroup></fieldset></htmlform>";
+
+	@Test
+	public void shouldShowTheAnswerOfEachObsgroupUnderItsOwnSection() {
+		Concept lesion = concept("lesion", "Lesion");
+		Concept size = concept("size", "Size");
+		Obs left = obs(lesion);
+		Obs leftSize = numeric(size, 1.5);
+		left.addGroupMember(leftSize);
+		Obs right = obs(lesion);
+		Obs rightSize = numeric(size, 2.5);
+		right.addGroupMember(rightSize);
+
+		String html = RadiologyFormReportText.toEditorHtml(LESIONS_FORM, Arrays.asList(left, leftSize, right, rightSize),
+				Locale.ENGLISH);
+
+		assertThat(html, equalTo("<h3>Lesions</h3><h4>Left lesion</h4><p><b>Size:</b> 1.5 cm</p>"
+				+ "<h4>Right lesion</h4><p><b>Size:</b> 2.5 cm</p>"));
+	}
+
+	@Test
+	public void shouldShowAnAnswerOnlyOnceWhenOnlyOneOfTwoObsgroupsIsAnswered() {
+		Concept lesion = concept("lesion", "Lesion");
+		Concept size = concept("size", "Size");
+		Obs left = obs(lesion);
+		Obs leftSize = numeric(size, 1.5);
+		left.addGroupMember(leftSize);
+
+		String html = RadiologyFormReportText.toEditorHtml(LESIONS_FORM, Arrays.asList(left, leftSize), Locale.ENGLISH);
+
+		assertThat(html, equalTo("<h3>Lesions</h3><h4>Left lesion</h4><p><b>Size:</b> 1.5 cm</p>"));
+	}
+
+	@Test
+	public void shouldMatchAQuestionWithAControlIdToItsOwnObs() {
+		String form = LESIONS_FORM.replaceFirst("<obs conceptId=\"size\"/>", "<obs conceptId=\"size\" controlId=\"leftSize\"/>")
+				.replaceFirst("<obs conceptId=\"size\"/>", "<obs conceptId=\"size\" controlId=\"rightSize\"/>");
+		Concept lesion = concept("lesion", "Lesion");
+		Obs right = obs(lesion);
+		Obs rightSize = numeric(concept("size", "Size"), 2.5);
+		rightSize.setFormField("HtmlFormEntry", "Lesions.1.0/rightSize-0");
+		right.addGroupMember(rightSize);
+
+		String html = RadiologyFormReportText.toEditorHtml(form, Arrays.asList(right, rightSize), Locale.ENGLISH);
+
+		assertThat(html, equalTo("<h3>Lesions</h3><h4>Right lesion</h4><p><b>Size:</b> 2.5 cm</p>"));
+	}
+
+	@Test
+	public void shouldTellWhetherTheFormHasAnyAnswer() {
+		assertThat(RadiologyFormReportText.hasAnswers(FORM, Collections.<Obs>emptyList()), equalTo(false));
+		assertThat(RadiologyFormReportText.hasAnswers(FORM, Arrays.asList(numeric(concept("rad", "RAD"), 2.0))),
+				equalTo(true));
+	}
+
 	private Concept concept(String uuid, String name) {
 		Concept concept = new Concept(nextId++);
 		concept.setUuid(uuid);

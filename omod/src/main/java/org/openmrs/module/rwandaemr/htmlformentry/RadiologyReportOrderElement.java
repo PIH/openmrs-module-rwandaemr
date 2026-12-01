@@ -22,6 +22,7 @@ import javax.servlet.http.HttpServletRequest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -39,8 +40,10 @@ import java.util.Objects;
  * Saving the form records it as the test's report, as a report from the editor is: final, signed by the radiologist and
  * visible to clinicians, with the answers of the form as its text.  The test is chosen from the patient's tests configured
  * for this form that have their images and no report yet, and a form opened from the radiology report page chooses its
- * test from the radiologyOrderId parameter of the page.  Once saved, the form stays the report of its test, and editing
- * it records a correction.  A form saved without a test is not a radiology report.
+ * test from the radiologyOrderId parameter of the page.  Tests with a draft in the report editor are not offered, so
+ * that the draft is not lost.  Once saved, the form stays the report of its test.  Editing it records a correction only
+ * if its report changes; an edit that leaves the report as it was needs no radiology privilege and keeps the report
+ * and its radiologist.  A form saved without a test is not a radiology report.
  */
 public class RadiologyReportOrderElement implements HtmlGeneratorElement, FormSubmissionControllerAction {
 
@@ -119,6 +122,10 @@ public class RadiologyReportOrderElement implements HtmlGeneratorElement, FormSu
 			errors.add(new FormSubmissionError(orderWidget, "This test can no longer be reported on this form"));
 			return errors;
 		}
+		if (linkedOrder != null) {
+			// An edit: the report is checked when it is saved, and only if the edit changes it
+			return errors;
+		}
 		if (!Context.hasPrivilege(RadiologyReportService.PRIVILEGE_ENTER_REPORT)) {
 			errors.add(new FormSubmissionError(orderWidget, "You do not have permission to enter radiology reports"));
 			return errors;
@@ -171,13 +178,14 @@ public class RadiologyReportOrderElement implements HtmlGeneratorElement, FormSu
 			}
 			boolean onThisForm = reportedOnThisForm.computeIfAbsent(order.getConcept(),
 					c -> Objects.equals(formUuid, reportService.getReportFormUuid(order)));
+			// A test with a draft in the report editor is reported there, so the draft is not lost
 			if (onThisForm && reportService.canEnterReport(order) && reportService.getReport(order) == null
-					&& reportService.getReportFormEncounter(order) == null) {
+					&& reportService.getReportFormEncounter(order) == null && reportService.getDraft(order) == null) {
 				ret.add(order);
 			}
 		}
-		ret.sort((a, b) -> b.getDateCreated() == null || a.getDateCreated() == null ? 0 :
-				b.getDateCreated().compareTo(a.getDateCreated()));
+		// The most recent request first
+		ret.sort(Comparator.comparing(Order::getDateCreated, Comparator.nullsLast(Comparator.reverseOrder())));
 		return ret;
 	}
 
@@ -188,6 +196,6 @@ public class RadiologyReportOrderElement implements HtmlGeneratorElement, FormSu
 	}
 
 	private RadiologyReportService getReportService() {
-		return Context.getRegisteredComponents(RadiologyReportService.class).get(0);
+		return Context.getRegisteredComponent("radiologyReportService", RadiologyReportService.class);
 	}
 }

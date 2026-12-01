@@ -16,6 +16,7 @@ import org.openmrs.module.rwandaemr.RwandaEmrService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.Date;
@@ -25,7 +26,7 @@ import java.util.Locale;
 /**
  * Reports entered in OpenMRS by a radiologist, for modalities such as ultrasound that do not send reports through PACS
  */
-@Component
+@Component("radiologyReportService")
 public class RadiologyReportService {
 
 	public static final String PRIVILEGE_ENTER_REPORT = "Task: rwandaemr.radiologyReport.enter";
@@ -230,30 +231,51 @@ public class RadiologyReportService {
 	/**
 	 * Records the report of this test filled in on a form: links the form to the test, and records the report as final,
 	 * signed by the logged-in radiologist, with the answers of the form as its text, as a report from the report editor
-	 * is.  Clinicians can see it from then on.  Saving the form again records a correction, which keeps the report date.
+	 * is.  Clinicians can see it from then on.  Everything is recorded in one transaction, and the report text is built
+	 * and checked before anything is recorded.
+	 * <p>
+	 * Saving the form again only changes the report when its answers change: the report is then checked again and
+	 * recorded as a correction, signed by whoever changed it, keeping the report date.  An edit that leaves the report
+	 * as it was, such as a change to a field that is not part of it, leaves the report and its radiologist unchanged.
 	 * @param formXml the HTML Form Entry XML of the form, which gives the labels and sections of its answers
-	 * @throws IllegalArgumentException if the report cannot be entered for the order
+	 * @return true if the report was recorded, false if it was unchanged
+	 * @throws IllegalArgumentException if the form has no answer, the report is too long, or it cannot be entered for
+	 * the order
 	 * @throws IllegalStateException if the logged-in user is not linked to a provider
 	 */
-	public void saveFormReport(Order order, Encounter formEncounter, String formXml) {
+	@Transactional
+	public boolean saveFormReport(Order order, Encounter formEncounter, String formXml) {
+		Order linked = getReportedOrder(formEncounter);
+		if (linked != null && !linked.equals(order)) {
+			throw new IllegalArgumentException("This form is the report of another test, " + linked.getOrderNumber());
+		}
+		Collection<Obs> answers = formEncounter.getAllObs(false);
+		if (!RadiologyFormReportText.hasAnswers(formXml, answers)) {
+			throw new IllegalArgumentException("The report cannot be empty: answer at least one question of the form");
+		}
+		String reportText = RadiologyReportText.toStorage(RadiologyFormReportText.toEditorHtml(formXml, answers,
+				Context.getLocale()));
+		RadiologyReport existing = getReport(order);
+		if (linked != null && existing != null && reportText.equals(existing.getText())) {
+			return false;
+		}
+
+		// A new or changed report: the test may have changed since the form was opened, so it is checked again
+		if (!canEnterReports()) {
+			throw new IllegalArgumentException("You do not have permission to enter radiology reports");
+		}
 		String reason = getReasonReportCannotBeEntered(order);
 		if (reason != null) {
 			throw new IllegalArgumentException(reason);
 		}
 		Provider radiologist = getSigningProvider();
-		Order linked = getReportedOrder(formEncounter);
-		if (linked != null && !linked.equals(order)) {
-			throw new IllegalArgumentException("This form is the report of another test, " + linked.getOrderNumber());
-		}
 		if (linked == null) {
 			linkFormToOrder(order, formEncounter);
 		}
-		String reportText = RadiologyReportText.toStorage(RadiologyFormReportText.toEditorHtml(formXml,
-				formEncounter.getAllObs(false), Context.getLocale()));
-		RadiologyReport existing = getReport(order);
 		Date reportDate = existing != null && existing.getReportDate() != null ? existing.getReportDate() : new Date();
 		resultTranslator.saveManualReport(order, reportDate, radiologist, reportText);
 		draftRepository.deleteDraft(order.getOrderId());
+		return true;
 	}
 
 	/**
@@ -274,6 +296,10 @@ public class RadiologyReportService {
 
 	protected void saveObs(Obs obs) {
 		Context.getObsService().saveObs(obs, null);
+	}
+
+	protected boolean canEnterReports() {
+		return Context.hasPrivilege(PRIVILEGE_ENTER_REPORT);
 	}
 
 	protected Form getFormByUuid(String uuid) {
