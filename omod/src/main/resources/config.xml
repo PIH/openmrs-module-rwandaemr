@@ -57,6 +57,7 @@
 		Icd11.hbm.xml
 		Queue.hbm.xml
 		RwandaEmrAppointment.hbm.xml
+		RhipInsurance.hbm.xml
 	</mappingFiles>
 
 	<extension>
@@ -161,16 +162,26 @@
 
 	<privilege>
 		<name>Billing RHIP Approval - View</name>
-		<description>View the RHIP approval request page</description>
+		<description>View the RHIP approval request page, and which procedures need approval on clinical forms and order pages</description>
 	</privilege>
 	<privilege>
 		<name>Billing RHIP Approval - Request</name>
-		<description>Submit RHIP approval requests</description>
+		<description>Submit RHIP approval requests, from the approvals page or when saving a clinical form or order that needs approval (give it to clinicians)</description>
 	</privilege>
 	<privilege>
 		<name>Billing RHIP Approval - Check Status</name>
 		<description>Check RHIP approval request status</description>
 	</privilege>
+
+	<privilege>
+		<name>Task: rwandaemr.rhipVoucherSubmissions</name>
+		<description>Show the RHIP Vouchers app on the home page. Opening the page also needs a privilege to view RHIP vouchers or to verify bills</description>
+	</privilege>
+	<privilege>
+		<name>Task: rwandaemr.rhipInsuranceSummary</name>
+		<description>Show the RHIP Insurance Summary app on the home page</description>
+	</privilege>
+
 
 	<globalProperty>
 		<property>rwandaemr.appointment.sms.confirmationTemplate</property>
@@ -316,14 +327,6 @@
 		<description>
 			Full RHIP approval status endpoint URL. Leave blank to derive from
 			rwandaemr.insuranceIntegration.baseUrl.
-		</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.insuranceIntegration.facilityFosaId</property>
-		<defaultValue></defaultValue>
-		<description>
-			Facility FOSA ID used for RHIP approval request and approval-required product calls.
 		</description>
 	</globalProperty>
 

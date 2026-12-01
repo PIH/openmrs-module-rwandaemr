@@ -1155,4 +1155,109 @@
         </createIndex>
     </changeSet>
 
+    <!-- RHIP Unified Insurance Integration Guide: MMI, section 7. MMI keeps one approval per reception and decides each
+         procedure line on its own (approved quantity and price, the approver's reason, whether it is billed). -->
+    <changeSet id="20261125-rhip-approval-reception-and-line-decision" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="rhip_approval_request_log"/>
+            <not><columnExists tableName="rhip_approval_request_log" columnName="visit_reference_number"/></not>
+        </preConditions>
+        <addColumn tableName="rhip_approval_request_log">
+            <column name="visit_reference_number" type="varchar(100)"/>
+            <column name="approved_quantity" type="decimal(20,2)"/>
+            <column name="approved_unit_price" type="decimal(20,2)"/>
+            <column name="decision_reason" type="text"/>
+            <column name="billed" type="boolean"/>
+            <column name="decided_by" type="varchar(255)"/>
+            <column name="decided_at" type="varchar(50)"/>
+            <column name="last_status_check" type="datetime"/>
+        </addColumn>
+        <createIndex tableName="rhip_approval_request_log" indexName="idx_rhip_approval_visit_reference">
+            <column name="visit_reference_number"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- RWA-1063: every RHIP call now takes the facility FOSA ID from mohbilling.rhipVoucher.defaultFosaId. When that is
+         not set, copy it from where earlier versions read it: rwandaemr.insuranceIntegration.facilityFosaId, then
+         rwandaemr.insuranceEligibility.patientReceptionFacilityFosaIdOverride, then the FOSA ID location attribute when
+         all locations that have one share the same value. -->
+    <changeSet id="RWA-1063-copy-facility-fosa-id-to-mohbilling" author="bniyonshuti" dbms="mysql,mariadb">
+        <sql splitStatements="true">
+            SET @fosa_id := COALESCE(
+                (SELECT NULLIF(TRIM(property_value), '') FROM global_property WHERE property = 'rwandaemr.insuranceIntegration.facilityFosaId'),
+                (SELECT NULLIF(TRIM(property_value), '') FROM global_property WHERE property = 'rwandaemr.insuranceEligibility.patientReceptionFacilityFosaIdOverride'),
+                (SELECT MIN(TRIM(la.value_reference))
+                   FROM location_attribute la
+                   JOIN location_attribute_type lat ON lat.location_attribute_type_id = la.attribute_type_id
+                  WHERE lat.uuid = 'eb844bfb-b1d9-11ef-8756-0242ac120002' AND la.voided = 0 AND TRIM(la.value_reference) != ''
+                 HAVING COUNT(DISTINCT TRIM(la.value_reference)) = 1));
+
+            UPDATE global_property SET property_value = @fosa_id
+             WHERE property = 'mohbilling.rhipVoucher.defaultFosaId' AND (property_value IS NULL OR TRIM(property_value) = '')
+               AND @fosa_id IS NOT NULL;
+
+            INSERT INTO global_property (property, property_value, description, uuid)
+            SELECT 'mohbilling.rhipVoucher.defaultFosaId', @fosa_id, 'Facility FOSA ID sent on every RHIP call', UUID()
+              FROM DUAL
+             WHERE @fosa_id IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM global_property WHERE property = 'mohbilling.rhipVoucher.defaultFosaId');
+        </sql>
+    </changeSet>
+
+    <!-- Mapped with Hibernate as OpenMRS data (RhipInsurance.hbm.xml): a uuid and void fields for every row -->
+    <changeSet id="RWA-1142-rhip_approval_request_log-openmrs-data" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="rhip_approval_request_log"/>
+            <not><columnExists tableName="rhip_approval_request_log" columnName="uuid"/></not>
+        </preConditions>
+        <addColumn tableName="rhip_approval_request_log">
+            <column name="uuid" type="char(38)"/>
+            <column name="date_requested" type="datetime"/>
+            <column name="voided" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="voided_by" type="int"/>
+            <column name="date_voided" type="datetime"/>
+            <column name="void_reason" type="varchar(255)"/>
+        </addColumn>
+        <update tableName="rhip_approval_request_log">
+            <column name="uuid" valueComputed="uuid()"/>
+        </update>
+        <update tableName="rhip_approval_request_log">
+            <column name="date_requested" valueComputed="coalesce(date_changed, date_created)"/>
+        </update>
+        <addNotNullConstraint tableName="rhip_approval_request_log" columnName="uuid" columnDataType="char(38)"/>
+        <addUniqueConstraint tableName="rhip_approval_request_log" columnNames="uuid" constraintName="rhip_approval_request_log_uuid"/>
+        <addForeignKeyConstraint constraintName="fk_rhip_approval_request_log_voided_by" baseTableName="rhip_approval_request_log"
+                                 baseColumnNames="voided_by" referencedTableName="users" referencedColumnNames="user_id"/>
+    </changeSet>
+
+    <!-- Mapped with Hibernate as OpenMRS data (RhipInsurance.hbm.xml): a uuid and void fields for every row -->
+    <changeSet id="RWA-1142-mmi_patient_reception_log-openmrs-data" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="mmi_patient_reception_log"/>
+            <not><columnExists tableName="mmi_patient_reception_log" columnName="uuid"/></not>
+        </preConditions>
+        <addColumn tableName="mmi_patient_reception_log">
+            <column name="uuid" type="char(38)"/>
+            <column name="changed_by" type="int"/>
+            <column name="date_changed" type="datetime"/>
+            <column name="voided" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="voided_by" type="int"/>
+            <column name="date_voided" type="datetime"/>
+            <column name="void_reason" type="varchar(255)"/>
+        </addColumn>
+        <update tableName="mmi_patient_reception_log">
+            <column name="uuid" valueComputed="uuid()"/>
+        </update>
+        <addNotNullConstraint tableName="mmi_patient_reception_log" columnName="uuid" columnDataType="char(38)"/>
+        <addUniqueConstraint tableName="mmi_patient_reception_log" columnNames="uuid" constraintName="mmi_patient_reception_log_uuid"/>
+        <addForeignKeyConstraint constraintName="fk_mmi_patient_reception_log_changed_by" baseTableName="mmi_patient_reception_log"
+                                 baseColumnNames="changed_by" referencedTableName="users" referencedColumnNames="user_id"/>
+        <addForeignKeyConstraint constraintName="fk_mmi_patient_reception_log_voided_by" baseTableName="mmi_patient_reception_log"
+                                 baseColumnNames="voided_by" referencedTableName="users" referencedColumnNames="user_id"/>
+    </changeSet>
+
 </databaseChangeLog>
