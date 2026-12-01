@@ -20,13 +20,13 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -41,26 +41,32 @@ public class RhipApprovalTest {
 
 	private InsuranceEligibilityProvider provider;
 
-	private RhipApprovalRequestLogRepository repository;
+	private RhipInsuranceDao dao;
 
-	private RhipApprovalRequestService requestService;
+	private RhipApprovalRequestServiceImpl requestService;
 
-	private RhipApprovalStatusService statusService;
+	private RhipApprovalStatusServiceImpl statusService;
 
 	@BeforeEach
 	public void setUp() {
 		provider = mock(InsuranceEligibilityProvider.class);
 		when(provider.buildApprovalRequestPayload(any(), any(), any(), any(), any(), anyList(), any(), anyList()))
 				.thenCallRealMethod();
-		repository = mock(RhipApprovalRequestLogRepository.class);
-		requestService = new RhipApprovalRequestService(provider, repository);
-		statusService = new RhipApprovalStatusService(provider, repository);
-		RhipApprovalStatusService.resetPause();
+		dao = mock(RhipInsuranceDao.class);
+		requestService = new RhipApprovalRequestServiceImpl();
+		requestService.setProvider(provider);
+		requestService.setDao(dao);
+		requestService.setSelf(requestService);
+		statusService = new RhipApprovalStatusServiceImpl();
+		statusService.setProvider(provider);
+		statusService.setRequestService(requestService);
+		statusService.setSelf(statusService);
+		RhipApprovalStatusServiceImpl.resetPause();
 	}
 
 	@AfterEach
 	public void tearDown() {
-		RhipApprovalStatusService.resetPause();
+		RhipApprovalStatusServiceImpl.resetPause();
 	}
 
 	// Statuses
@@ -109,7 +115,7 @@ public class RhipApprovalTest {
 	public void submit_shouldSendTheReceptionsOtherProceduresWithTheNewOne() throws Exception {
 		RhipApprovalRequestLogEntry held = mmiLine(10, "RHIC-OPTH-072", "1", "PENDING");
 		held.setApprovalCode("APR-1");
-		when(repository.getActiveByVisitReference("REC-1")).thenReturn(new ArrayList<>(Collections.singletonList(held)));
+		holds(held);
 		when(provider.requestApproval(any())).thenReturn(answer(200,
 				"{\"success\":true,\"message\":\"Approval request submitted successfully\","
 						+ "\"data\":{\"approvalCode\":\"APR-1\",\"status\":\"edited\"}}"));
@@ -129,15 +135,17 @@ public class RhipApprovalTest {
 				equalTo("[{\"code\":\"RHIC-OPTH-072\",\"quantity\":1},{\"code\":\"RHIC-ANES-001\",\"quantity\":1}]"));
 		assertThat(line.getApprovalStatus(), equalTo("PENDING"));
 		assertThat(line.getApprovalCode(), equalTo("APR-1"));
-		verify(repository).save(line);
-		verify(repository).updateRequestResult(eq(10), eq("PENDING"), eq("APR-1"), eq("REC-1"), eq(BigDecimal.ONE),
-				any(), any(), any(), eq(200), any());
+		assertThat(line.getDateRequested(), notNullValue());
+		verify(dao).saveApprovalRequest(line);
+		verify(dao).saveApprovalRequest(held);
+		assertThat(held.getApprovalStatus(), equalTo("PENDING"));
+		assertThat(held.getRequestedQuantity(), equalTo(BigDecimal.ONE));
 	}
 
 	@Test
 	public void submitAll_shouldSendAFormsProceduresInOneRequestAndAddToAProcedureAlreadyOnTheApproval() throws Exception {
 		RhipApprovalRequestLogEntry held = mmiLine(10, "RHIC-OPTH-072", "1", "APPROVED");
-		when(repository.getActiveByVisitReference("REC-1")).thenReturn(new ArrayList<>(Collections.singletonList(held)));
+		holds(held);
 		when(provider.requestApproval(any())).thenReturn(answer(200,
 				"{\"success\":true,\"data\":{\"approvalCode\":\"APR-1\",\"status\":\"edited\"}}"));
 		RhipApprovalRequestLogEntry mri = mmiLine(null, "RHIC-MRSC-001", "1", null);
@@ -150,36 +158,40 @@ public class RhipApprovalTest {
 		assertThat(MAPPER.writeValueAsString(sentPayload().get("procedures")), equalTo(
 				"[{\"code\":\"RHIC-OPTH-072\",\"quantity\":3},{\"code\":\"RHIC-MRSC-001\",\"quantity\":1},"
 						+ "{\"code\":\"RHIC-PHYS-005\",\"quantity\":3}]"));
-		verify(repository).save(mri);
-		verify(repository).save(physio);
-		verify(repository, never()).save(eyeAgain);
-		verify(repository).updateRequestResult(eq(10), eq("PENDING"), eq("APR-1"), eq("REC-1"), eq(new BigDecimal("3")),
-				any(), any(), any(), eq(200), any());
+		verify(dao).saveApprovalRequest(mri);
+		verify(dao).saveApprovalRequest(physio);
+		verify(dao, never()).saveApprovalRequest(eyeAgain);
+		verify(dao).saveApprovalRequest(held);
+		assertThat(held.getApprovalStatus(), equalTo("PENDING"));
+		assertThat(held.getApprovalCode(), equalTo("APR-1"));
+		assertThat(held.getRequestedQuantity(), equalTo(new BigDecimal("3")));
 	}
 
 	@Test
 	public void submit_shouldReplaceTheQuantityOfAProcedureAlreadyOnTheApproval() throws Exception {
 		RhipApprovalRequestLogEntry held = mmiLine(10, "RHIC-OPTH-072", "1", "APPROVED");
 		held.setApprovalCode("APR-1");
-		when(repository.getActiveByVisitReference("REC-1")).thenReturn(new ArrayList<>(Collections.singletonList(held)));
+		holds(held);
 		when(provider.requestApproval(any())).thenReturn(answer(200,
 				"{\"success\":true,\"data\":{\"approvalCode\":\"APR-1\",\"status\":\"edited\"}}"));
+		RhipApprovalRequestLogEntry again = mmiLine(null, "RHIC-OPTH-072", "2", null);
 
-		RhipApprovalRequestService.Result result = requestService.submit(mmiLine(null, "RHIC-OPTH-072", "2", null));
+		RhipApprovalRequestService.Result result = requestService.submit(again);
 
 		assertThat(result.isSuccess(), equalTo(true));
 		assertThat(result.isEdited(), equalTo(true));
 		assertThat(MAPPER.writeValueAsString(sentPayload().get("procedures")),
 				equalTo("[{\"code\":\"RHIC-OPTH-072\",\"quantity\":2}]"));
-		verify(repository, never()).save(any());
-		verify(repository).updateRequestResult(eq(10), eq("PENDING"), eq("APR-1"), eq("REC-1"), eq(new BigDecimal("2")),
-				any(), any(), any(), eq(200), any());
+		verify(dao, never()).saveApprovalRequest(again);
+		verify(dao).saveApprovalRequest(held);
+		assertThat(held.getApprovalStatus(), equalTo("PENDING"));
+		assertThat(held.getRequestedQuantity(), equalTo(new BigDecimal("2")));
 	}
 
 	@Test
 	public void submit_shouldKeepTheHeldLinesWhenMmiRefusesTheRequest() throws Exception {
 		RhipApprovalRequestLogEntry held = mmiLine(10, "RHIC-OPTH-072", "1", "PENDING");
-		when(repository.getActiveByVisitReference("REC-1")).thenReturn(new ArrayList<>(Collections.singletonList(held)));
+		holds(held);
 		when(provider.requestApproval(any())).thenReturn(answer(400,
 				"{\"success\":false,\"message\":\"Some procedures could not be requested; see details.\","
 						+ "\"errors\":[{\"productCode\":\"RHIC-ANES-001\",\"reason\":\"Unknown procedure\"}],\"data\":null}"));
@@ -190,29 +202,31 @@ public class RhipApprovalTest {
 		assertThat(result.isSuccess(), equalTo(false));
 		assertThat(result.getMessage(), containsString("RHIC-ANES-001: Unknown procedure"));
 		assertThat(line.getApprovalStatus(), equalTo("FAILED"));
-		verify(repository).save(line);
-		verify(repository, never()).updateRequestResult(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+		verify(dao).saveApprovalRequest(line);
+		verify(dao, never()).saveApprovalRequest(held);
+		assertThat(held.getApprovalStatus(), equalTo("PENDING"));
 	}
 
 	@Test
 	public void resend_shouldNotMarkALineMmiHoldsAsFailedWhenTheResendIsRefused() throws Exception {
 		RhipApprovalRequestLogEntry held = mmiLine(10, "RHIC-OPTH-072", "1", "PENDING");
-		when(repository.getById(10)).thenReturn(held);
-		when(repository.getActiveByVisitReference("REC-1")).thenReturn(new ArrayList<>(Collections.singletonList(held)));
+		when(dao.getApprovalRequest(10)).thenReturn(held);
+		holds(held);
 		when(provider.requestApproval(any())).thenReturn(answer(503, null));
 
 		RhipApprovalRequestService.Result result = requestService.resend(10);
 
 		assertThat(result.isSuccess(), equalTo(false));
-		verify(repository, never()).updateRequestResult(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+		verify(dao, never()).saveApprovalRequest(any());
+		assertThat(held.getApprovalStatus(), equalTo("PENDING"));
 	}
 
 	@Test
 	public void resend_shouldSendAFailedLineWithTheReceptionsOtherProcedures() throws Exception {
 		RhipApprovalRequestLogEntry held = mmiLine(10, "RHIC-OPTH-072", "1", "APPROVED");
 		RhipApprovalRequestLogEntry failed = mmiLine(11, "RHIC-ANES-001", "1", "FAILED");
-		when(repository.getById(11)).thenReturn(failed);
-		when(repository.getActiveByVisitReference("REC-1")).thenReturn(new ArrayList<>(Collections.singletonList(held)));
+		when(dao.getApprovalRequest(11)).thenReturn(failed);
+		holds(held);
 		when(provider.requestApproval(any())).thenReturn(answer(200,
 				"{\"success\":true,\"data\":{\"approvalCode\":\"APR-1\",\"status\":\"edited\"}}"));
 
@@ -220,10 +234,12 @@ public class RhipApprovalTest {
 
 		assertThat(MAPPER.writeValueAsString(sentPayload().get("procedures")),
 				equalTo("[{\"code\":\"RHIC-OPTH-072\",\"quantity\":1},{\"code\":\"RHIC-ANES-001\",\"quantity\":1}]"));
-		verify(repository).updateRequestResult(eq(11), eq("PENDING"), eq("APR-1"), eq("REC-1"), any(), any(), any(),
-				any(), any(), any());
-		verify(repository).updateRequestResult(eq(10), eq("APPROVED"), eq("APR-1"), eq("REC-1"), any(), any(), any(),
-				any(), any(), any());
+		assertThat(failed.getApprovalStatus(), equalTo("PENDING"));
+		assertThat(failed.getApprovalCode(), equalTo("APR-1"));
+		assertThat(held.getApprovalStatus(), equalTo("APPROVED"));
+		assertThat(held.getApprovalCode(), equalTo("APR-1"));
+		verify(dao).saveApprovalRequest(failed);
+		verify(dao).saveApprovalRequest(held);
 	}
 
 	@Test
@@ -256,7 +272,7 @@ public class RhipApprovalTest {
 		for (RhipApprovalRequestLogEntry line : Arrays.asList(cataract, anaesthesia, neverHeld)) {
 			line.setApprovalCode("APR-1");
 		}
-		when(repository.getByApprovalCode("APR-1")).thenReturn(Arrays.asList(cataract, anaesthesia, neverHeld));
+		when(dao.getApprovalRequestsByApprovalCode("APR-1")).thenReturn(Arrays.asList(cataract, anaesthesia, neverHeld));
 		when(provider.checkApprovalStatus(any(), eq("APR-1"), any(), any())).thenReturn(answer(200,
 				"{\"success\":true,\"data\":{\"approvalCode\":\"APR-1\",\"status\":\"approved\",\"decidedBy\":\"MMI Medical Officer\","
 						+ "\"decidedAt\":\"2026-11-24\",\"procedures\":["
@@ -268,12 +284,23 @@ public class RhipApprovalTest {
 		RhipApprovalStatusService.ApprovalStatusUpdate update = statusService.updateApprovalStatus(cataract, true);
 
 		assertThat(update.getNewStatus(), equalTo("PARTIALLY_APPROVED"));
-		verify(repository).updateDecision(eq(10), eq("PARTIALLY_APPROVED"), eq(BigDecimal.ONE), eq(new BigDecimal("250000")),
-				eq("One eye only"), eq(false), eq("MMI Medical Officer"), eq("2026-11-24"), any(), any(), eq(200), any(), eq(true));
-		verify(repository).updateDecision(eq(11), eq("REJECTED"), eq(BigDecimal.ZERO), isNull(), eq("Not needed"), eq(false),
-				any(), any(), any(), any(), eq(200), any(), eq(true));
-		verify(repository, never()).updateDecision(eq(12), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-				any(), any(), anyBoolean());
+		assertThat(cataract.getApprovalStatus(), equalTo("PARTIALLY_APPROVED"));
+		assertThat(cataract.getApprovedQuantity(), equalTo(BigDecimal.ONE));
+		assertThat(cataract.getApprovedUnitPrice(), equalTo(new BigDecimal("250000")));
+		assertThat(cataract.getDecisionReason(), equalTo("One eye only"));
+		assertThat(cataract.getBilled(), equalTo(false));
+		assertThat(cataract.getDecidedBy(), equalTo("MMI Medical Officer"));
+		assertThat(cataract.getDecidedAt(), equalTo("2026-11-24"));
+		assertThat(cataract.getAutomaticStatusCheckCount(), equalTo(1));
+		assertThat(cataract.getLastStatusCheck(), notNullValue());
+		assertThat(anaesthesia.getApprovalStatus(), equalTo("REJECTED"));
+		assertThat(anaesthesia.getApprovedQuantity(), equalTo(BigDecimal.ZERO));
+		assertThat(anaesthesia.getApprovedUnitPrice(), nullValue());
+		assertThat(anaesthesia.getDecisionReason(), equalTo("Not needed"));
+		verify(dao).saveApprovalRequest(cataract);
+		verify(dao).saveApprovalRequest(anaesthesia);
+		verify(dao, never()).saveApprovalRequest(neverHeld);
+		assertThat(neverHeld.getApprovalStatus(), equalTo("FAILED"));
 	}
 
 	@Test
@@ -283,13 +310,16 @@ public class RhipApprovalTest {
 		IntegrationResponse tooFast = answer(429, "{\"success\":false,\"message\":\"Too many requests\"}");
 		tooFast.setRetryAfter("120");
 		when(provider.checkApprovalStatus(any(), anyString(), any(), any())).thenReturn(tooFast);
-		when(repository.getByApprovalCode("APR-1")).thenReturn(Collections.singletonList(line));
+		when(dao.getApprovalRequestsByApprovalCode("APR-1")).thenReturn(Collections.singletonList(line));
 
 		statusService.updateApprovalStatus(line, true);
 
-		assertThat(RhipApprovalStatusService.isPaused(), equalTo(true));
-		verify(repository).updateStatusCheckFailure(eq(10), eq("Too many requests"), eq(429), eq(true));
-		when(repository.getPendingApprovalsRequestedSince(any(), any(Integer.class))).thenReturn(Collections.singletonList(line));
+		assertThat(RhipApprovalStatusServiceImpl.isPaused(), equalTo(true));
+		assertThat(line.getMessage(), equalTo("Too many requests"));
+		assertThat(line.getResponseCode(), equalTo(429));
+		assertThat(line.getAutomaticStatusCheckCount(), equalTo(1));
+		assertThat(line.getApprovalStatus(), equalTo("PENDING"));
+		when(dao.getApprovalRequestsToCheck(any(), any(), anyInt())).thenReturn(Collections.singletonList(line));
 		assertThat(statusService.updatePendingApprovalStatuses(25), equalTo(0));
 	}
 
@@ -301,31 +331,51 @@ public class RhipApprovalTest {
 		pending.setApprovalCode("APR-1");
 		when(provider.checkApprovalStatus(any(), anyString(), any(), any()))
 				.thenReturn(answer(404, "{\"success\":false,\"message\":\"Not found\"}"));
-		when(repository.getByApprovalCode("APR-1")).thenReturn(Arrays.asList(approved, pending));
+		when(dao.getApprovalRequestsByApprovalCode("APR-1")).thenReturn(Arrays.asList(approved, pending));
 
 		RhipApprovalStatusService.ApprovalStatusUpdate update = statusService.updateApprovalStatus(pending, true);
 
 		assertThat(update.isChanged(), equalTo(false));
-		verify(repository).updateStatusCheckFailure(eq(10), eq("Not found"), eq(404), eq(true));
-		verify(repository).updateStatusCheckFailure(eq(11), eq("Not found"), eq(404), eq(true));
-		verify(repository, never()).updateDecision(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-				any(), any(), anyBoolean());
+		assertThat(approved.getApprovalStatus(), equalTo("APPROVED"));
+		assertThat(pending.getApprovalStatus(), equalTo("PENDING"));
+		assertThat(approved.getResponseCode(), equalTo(404));
+		assertThat(approved.getLastStatusCheck(), notNullValue());
+		verify(dao).saveApprovalRequest(approved);
+		verify(dao).saveApprovalRequest(pending);
+	}
+
+	@Test
+	public void updatePendingApprovalStatuses_shouldCheckOneLinePerApproval() throws Exception {
+		RhipApprovalRequestLogEntry first = mmiLine(10, "RHIC-OPTH-072", "1", "PENDING");
+		first.setApprovalCode("APR-1");
+		RhipApprovalRequestLogEntry second = mmiLine(11, "RHIC-ANES-001", "1", "PENDING");
+		second.setApprovalCode("APR-1");
+		when(dao.getApprovalRequestsToCheck(any(), any(), anyInt())).thenReturn(Arrays.asList(first, second));
+		when(dao.getApprovalRequestsByApprovalCode("APR-1")).thenReturn(Arrays.asList(first, second));
+		when(provider.checkApprovalStatus(any(), anyString(), any(), any())).thenReturn(answer(503, null));
+
+		assertThat(statusService.updatePendingApprovalStatuses(25), equalTo(1));
 	}
 
 	@Test
 	public void isDue_shouldCheckEveryFiveMinutesInTheFirstHourThenEveryThirtyMinutes() {
 		long now = System.currentTimeMillis();
 		RhipApprovalRequestLogEntry recent = mmiLine(10, "RHIC-1", "1", "PENDING");
-		recent.setDateCreated(new Date(now - 20 * 60 * 1000));
+		recent.setDateRequested(new Date(now - 20 * 60 * 1000));
 		recent.setLastStatusCheck(new Date(now - 6 * 60 * 1000));
-		assertThat(RhipApprovalStatusService.isDue(recent, now), equalTo(true));
+		assertThat(RhipApprovalStatusServiceImpl.isDue(recent, now), equalTo(true));
 
 		RhipApprovalRequestLogEntry older = mmiLine(11, "RHIC-1", "1", "PENDING");
-		older.setDateCreated(new Date(now - 5 * 60 * 60 * 1000));
+		older.setDateRequested(new Date(now - 5 * 60 * 60 * 1000));
 		older.setLastStatusCheck(new Date(now - 6 * 60 * 1000));
-		assertThat(RhipApprovalStatusService.isDue(older, now), equalTo(false));
+		assertThat(RhipApprovalStatusServiceImpl.isDue(older, now), equalTo(false));
 		older.setLastStatusCheck(new Date(now - 31 * 60 * 1000));
-		assertThat(RhipApprovalStatusService.isDue(older, now), equalTo(true));
+		assertThat(RhipApprovalStatusServiceImpl.isDue(older, now), equalTo(true));
+	}
+
+	private void holds(RhipApprovalRequestLogEntry... lines) {
+		when(dao.getApprovalRequestsByVisitReference(eq("REC-1"), any()))
+				.thenReturn(new ArrayList<RhipApprovalRequestLogEntry>(Arrays.asList(lines)));
 	}
 
 	private RhipApprovalRequestLogEntry mmiLine(Integer id, String code, String quantity, String status) {

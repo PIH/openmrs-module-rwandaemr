@@ -1333,4 +1333,60 @@
         </sql>
     </changeSet>
 
+    <!-- Mapped with Hibernate as OpenMRS data (RhipInsurance.hbm.xml): a uuid and void fields for every row -->
+    <changeSet id="RWA-1142-rhip_approval_request_log-openmrs-data" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="rhip_approval_request_log"/>
+            <not><columnExists tableName="rhip_approval_request_log" columnName="uuid"/></not>
+        </preConditions>
+        <addColumn tableName="rhip_approval_request_log">
+            <column name="uuid" type="char(38)"/>
+            <column name="date_requested" type="datetime"/>
+            <column name="voided" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="voided_by" type="int"/>
+            <column name="date_voided" type="datetime"/>
+            <column name="void_reason" type="varchar(255)"/>
+        </addColumn>
+        <update tableName="rhip_approval_request_log">
+            <column name="uuid" valueComputed="uuid()"/>
+        </update>
+        <update tableName="rhip_approval_request_log">
+            <column name="date_requested" valueComputed="coalesce(date_changed, date_created)"/>
+        </update>
+        <addNotNullConstraint tableName="rhip_approval_request_log" columnName="uuid" columnDataType="char(38)"/>
+        <addUniqueConstraint tableName="rhip_approval_request_log" columnNames="uuid" constraintName="rhip_approval_request_log_uuid"/>
+        <addForeignKeyConstraint constraintName="fk_rhip_approval_request_log_voided_by" baseTableName="rhip_approval_request_log"
+                                 baseColumnNames="voided_by" referencedTableName="users" referencedColumnNames="user_id"/>
+    </changeSet>
+
+    <!-- Mapped with Hibernate as OpenMRS data (RhipInsurance.hbm.xml): a uuid and void fields for every row -->
+    <changeSet id="RWA-1142-mmi_patient_reception_log-openmrs-data" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="mmi_patient_reception_log"/>
+            <not><columnExists tableName="mmi_patient_reception_log" columnName="uuid"/></not>
+        </preConditions>
+        <addColumn tableName="mmi_patient_reception_log">
+            <column name="uuid" type="char(38)"/>
+            <column name="changed_by" type="int"/>
+            <column name="date_changed" type="datetime"/>
+            <column name="voided" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="voided_by" type="int"/>
+            <column name="date_voided" type="datetime"/>
+            <column name="void_reason" type="varchar(255)"/>
+        </addColumn>
+        <update tableName="mmi_patient_reception_log">
+            <column name="uuid" valueComputed="uuid()"/>
+        </update>
+        <addNotNullConstraint tableName="mmi_patient_reception_log" columnName="uuid" columnDataType="char(38)"/>
+        <addUniqueConstraint tableName="mmi_patient_reception_log" columnNames="uuid" constraintName="mmi_patient_reception_log_uuid"/>
+        <addForeignKeyConstraint constraintName="fk_mmi_patient_reception_log_changed_by" baseTableName="mmi_patient_reception_log"
+                                 baseColumnNames="changed_by" referencedTableName="users" referencedColumnNames="user_id"/>
+        <addForeignKeyConstraint constraintName="fk_mmi_patient_reception_log_voided_by" baseTableName="mmi_patient_reception_log"
+                                 baseColumnNames="voided_by" referencedTableName="users" referencedColumnNames="user_id"/>
+    </changeSet>
+
 </databaseChangeLog>

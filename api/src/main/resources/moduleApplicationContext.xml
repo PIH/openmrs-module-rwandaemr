@@ -177,4 +177,82 @@
 		<constructor-arg ref="smsMessageFormatter"/>
 	</bean>
 
+	<!-- RHIP insurance integration (RHIP Unified Insurance Integration Guide: MMI) -->
+	<bean id="rhipInsuranceDao" class="org.openmrs.module.rwandaemr.integration.insurance.HibernateRhipInsuranceDao">
+		<property name="sessionFactory"><ref bean="dbSessionFactory"/></property>
+	</bean>
+
+	<bean id="rhipApprovalRequestService" class="org.springframework.transaction.interceptor.TransactionProxyFactoryBean">
+		<property name="transactionManager"><ref bean="transactionManager"/></property>
+		<property name="target">
+			<bean class="org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalRequestServiceImpl">
+				<property name="provider"><ref bean="insuranceEligibilityProvider"/></property>
+				<property name="dao"><ref bean="rhipInsuranceDao"/></property>
+			</bean>
+		</property>
+		<property name="preInterceptors">
+			<ref bean="serviceInterceptors"/>
+		</property>
+		<property name="transactionAttributeSource">
+			<bean class="org.springframework.transaction.annotation.AnnotationTransactionAttributeSource"/>
+		</property>
+	</bean>
+
+	<bean parent="serviceContext">
+		<property name="moduleService">
+			<list merge="true">
+				<value>org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalRequestService</value>
+				<ref bean="rhipApprovalRequestService"/>
+			</list>
+		</property>
+	</bean>
+
+	<bean id="rhipApprovalStatusService" class="org.springframework.transaction.interceptor.TransactionProxyFactoryBean">
+		<property name="transactionManager"><ref bean="transactionManager"/></property>
+		<property name="target">
+			<bean class="org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalStatusServiceImpl">
+				<property name="provider"><ref bean="insuranceEligibilityProvider"/></property>
+			</bean>
+		</property>
+		<property name="preInterceptors">
+			<ref bean="serviceInterceptors"/>
+		</property>
+		<property name="transactionAttributeSource">
+			<bean class="org.springframework.transaction.annotation.AnnotationTransactionAttributeSource"/>
+		</property>
+	</bean>
+
+	<bean parent="serviceContext">
+		<property name="moduleService">
+			<list merge="true">
+				<value>org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalStatusService</value>
+				<ref bean="rhipApprovalStatusService"/>
+			</list>
+		</property>
+	</bean>
+
+	<bean id="mmiPatientReceptionService" class="org.springframework.transaction.interceptor.TransactionProxyFactoryBean">
+		<property name="transactionManager"><ref bean="transactionManager"/></property>
+		<property name="target">
+			<bean class="org.openmrs.module.rwandaemr.integration.insurance.MmiPatientReceptionServiceImpl">
+				<property name="dao"><ref bean="rhipInsuranceDao"/></property>
+			</bean>
+		</property>
+		<property name="preInterceptors">
+			<ref bean="serviceInterceptors"/>
+		</property>
+		<property name="transactionAttributeSource">
+			<bean class="org.springframework.transaction.annotation.AnnotationTransactionAttributeSource"/>
+		</property>
+	</bean>
+
+	<bean parent="serviceContext">
+		<property name="moduleService">
+			<list merge="true">
+				<value>org.openmrs.module.rwandaemr.integration.insurance.MmiPatientReceptionService</value>
+				<ref bean="mmiPatientReceptionService"/>
+			</list>
+		</property>
+	</bean>
+
 </beans>

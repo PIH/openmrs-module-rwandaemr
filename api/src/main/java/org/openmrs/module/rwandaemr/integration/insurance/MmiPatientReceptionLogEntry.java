@@ -9,12 +9,21 @@
  */
 package org.openmrs.module.rwandaemr.integration.insurance;
 
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import org.openmrs.BaseOpenmrsData;
 
-import java.util.Date;
 
-@Data
-public class MmiPatientReceptionLogEntry {
+/**
+ * An MMI patient reception made through RHIP, or the attempt (mmi_patient_reception_log)
+ */
+@Getter
+@Setter
+public class MmiPatientReceptionLogEntry extends BaseOpenmrsData {
+
+	public static final String STATUS_SUCCESS = "SUCCESS";
+
+	private Integer id;
 
 	private Integer patientId;
 	private Integer visitId;
@@ -34,6 +43,4 @@ public class MmiPatientReceptionLogEntry {
 	private String bpCode;
 	private String receptionStatus;
 	private String errorMessage;
-	private Integer creator;
-	private Date dateCreated;
 }

@@ -17,7 +17,6 @@ import org.openmrs.Encounter;
 import org.openmrs.EncounterProvider;
 import org.openmrs.Patient;
 import org.openmrs.Provider;
-import org.openmrs.User;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.mohbilling.integration.insurance.RhipApprovalRequiredProducts;
 import org.openmrs.module.mohbilling.model.InsurancePolicy;
@@ -98,7 +97,7 @@ public final class InsuranceApprovalCheck {
 			if (!SUPPORTED_INSURANCE_TYPE.equals(insuranceType)) {
 				continue;
 			}
-			MmiPatientReceptionLogRepository receptions = Context.getRegisteredComponents(MmiPatientReceptionLogRepository.class).get(0);
+			MmiPatientReceptionService receptions = Context.getService(MmiPatientReceptionService.class);
 			String receptionNumber = StringUtils.trimToNull(
 					receptions.getLatestSuccessfulReceptionNumberForInsuranceCard(policy.getInsuranceCardNo()));
 			return new InsuranceApprovalCheck(patient, policy, insuranceType, receptionNumber, config.getFacilityFosaId());
@@ -203,7 +202,6 @@ public final class InsuranceApprovalCheck {
 		}
 		String license = practitionerLicense(encounter, orderer);
 		String diagnosisIds = diagnosisIds(encounter);
-		User user = Context.getAuthenticatedUser();
 		List<RhipApprovalRequestLogEntry> lines = new ArrayList<RhipApprovalRequestLogEntry>();
 		for (Map.Entry<Procedure, BigDecimal> entry : procedures.entrySet()) {
 			Procedure procedure = entry.getKey();
@@ -223,15 +221,12 @@ public final class InsuranceApprovalCheck {
 			line.setDiagnosisIds(diagnosisIds);
 			line.setClinicalKnowledge(StringUtils.trimToNull(note));
 			line.setPractitionerLicenseNumber(license);
-			line.setCreator(user == null ? null : user.getUserId());
-			line.setDateCreated(new Date());
 			lines.add(line);
 		}
 		if (lines.isEmpty()) {
 			return null;
 		}
-		RhipApprovalRequestService service = Context.getRegisteredComponents(RhipApprovalRequestService.class).get(0);
-		return service.submitAll(lines, true);
+		return Context.getService(RhipApprovalRequestService.class).submitAll(lines, true);
 	}
 
 	/**

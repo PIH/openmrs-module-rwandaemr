@@ -13,13 +13,14 @@ import org.openmrs.module.rwandaemr.integration.IntegrationResponse;
 import org.openmrs.module.rwandaemr.integration.insurance.InsuranceEligibilityProvider;
 import org.openmrs.module.rwandaemr.integration.insurance.InsuranceIntegrationConfig;
 import org.openmrs.module.rwandaemr.integration.insurance.MmiPatientReceptionLogEntry;
-import org.openmrs.module.rwandaemr.integration.insurance.MmiPatientReceptionLogRepository;
+import org.openmrs.module.rwandaemr.integration.insurance.MmiPatientReceptionService;
 import org.openmrs.module.rwandaemr.integration.insurance.MmiPendingReception;
 import org.openmrs.module.rwandaemr.integration.insurance.MmiReceptionData;
 import org.openmrs.module.rwandaemr.integration.insurance.MmiReceptionResponse;
 import org.openmrs.module.rwandaemr.integration.insurance.MmiReceptionStore;
 import org.openmrs.module.webservices.rest.web.response.ResponseException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -56,7 +57,8 @@ public class InsuranceEligibilityRestController {
             + "administrator to set the global property " + InsuranceIntegrationConfig.FACILITY_FOSA_ID + ".";
 
     @Autowired
-    MmiPatientReceptionLogRepository mmiPatientReceptionLogRepository;
+    @Qualifier("mmiPatientReceptionService")
+    MmiPatientReceptionService mmiPatientReceptionService;
 
     @RequestMapping(value = "/rest/v1/rwandaemr/insurance/eligibility", method = RequestMethod.GET)
     @ResponseBody
@@ -129,7 +131,7 @@ public class InsuranceEligibilityRestController {
                     StringUtils.defaultIfEmpty(receptionResponse.getErrorMessage(), "Reception response missing");
             if (MmiPendingReception.isPendingReception(receptionResponse.getResponseCode(), success, returnedReceptionNumber)) {
                 message = MmiPendingReception.describe(returnedReceptionNumber,
-                        mmiPatientReceptionLogRepository.getSuccessfulReception(returnedReceptionNumber));
+                        mmiPatientReceptionService.getSuccessfulReception(returnedReceptionNumber));
                 response.put("pendingReceptionNumber", returnedReceptionNumber);
             }
             persistMmiReceptionLog(patientId, identifier, fosaid, patientType, receptionResponse, success, message);
@@ -183,7 +185,7 @@ public class InsuranceEligibilityRestController {
                     ? (JsonNode) changeResponse.getResponseEntity() : null;
             boolean success = body != null && body.path("success").asBoolean(false);
             if (success) {
-                mmiPatientReceptionLogRepository.updatePatientType(receptionNumber, patientType);
+                mmiPatientReceptionService.updatePatientType(receptionNumber, patientType);
                 response.put("patientTypeNo", body.path("patientTypeNo").isMissingNode() ? null : body.path("patientTypeNo").asText());
                 response.put("visitType", body.path("visitType").isMissingNode() ? null : body.path("visitType").asText());
                 response.put("coverage", body.get("coverage"));
@@ -270,15 +272,13 @@ public class InsuranceEligibilityRestController {
             entry.setRequestPayload(OBJECT_MAPPER.writeValueAsString(requestPayload));
             entry.setResponsePayload(responseEntity == null ? null : OBJECT_MAPPER.writeValueAsString(responseEntity));
             entry.setResponseCode(receptionResponse.getResponseCode());
-            entry.setStatus(success ? "SUCCESS" : "FAILED");
+            entry.setStatus(success ? MmiPatientReceptionLogEntry.STATUS_SUCCESS : "FAILED");
             entry.setReceptionNumber(data == null ? null : data.getReceptionNumber());
             entry.setBpCode(data == null ? null : data.getBpCode());
             entry.setReceptionStatus(data == null ? null : data.getStatus());
             entry.setErrorMessage(success ? null : StringUtils.defaultIfEmpty(failureMessage,
                     resolveReceptionErrorMessage(receptionResponse, responseEntity)));
-            entry.setCreator(Context.getAuthenticatedUser() == null ? null : Context.getAuthenticatedUser().getUserId());
-            entry.setDateCreated(new Date());
-            mmiPatientReceptionLogRepository.saveLogEntry(entry);
+            mmiPatientReceptionService.saveReceptionLog(entry);
         }
         catch (Exception e) {
             log.warn("Unable to persist MMI reception log", e);

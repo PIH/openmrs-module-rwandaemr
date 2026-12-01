@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE hibernate-mapping PUBLIC
+        "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
+        "http://hibernate.sourceforge.net/hibernate-mapping-3.0.dtd">
+
+<!-- RHIP insurance integration logs (RHIP Unified Insurance Integration Guide: MMI) -->
+<hibernate-mapping package="org.openmrs.module.rwandaemr.integration.insurance">
+
+	<class name="RhipApprovalRequestLogEntry" table="rhip_approval_request_log">
+		<id name="id" type="java.lang.Integer" column="rhip_approval_request_log_id">
+			<generator class="native"/>
+		</id>
+		<property name="uuid" type="java.lang.String" column="uuid" length="38" not-null="true" unique="true"/>
+		<property name="patientId" type="java.lang.Integer" column="patient_id" not-null="true"/>
+		<property name="insurancePolicyId" type="java.lang.Integer" column="insurance_policy_id"/>
+		<property name="insuranceType" type="java.lang.String" column="insurance_type" length="50" not-null="true"/>
+		<property name="insuranceName" type="java.lang.String" column="insurance_name" length="255"/>
+		<property name="insuranceCardNo" type="java.lang.String" column="insurance_card_no" length="100"/>
+		<property name="patientIdentifier" type="java.lang.String" column="patient_identifier" length="100"/>
+		<property name="facilityFosaId" type="java.lang.String" column="facility_fosa_id" length="50"/>
+		<property name="visitReferenceNumber" type="java.lang.String" column="visit_reference_number" length="100"/>
+		<property name="productCode" type="java.lang.String" column="product_code" length="100" not-null="true"/>
+		<property name="productName" type="java.lang.String" column="product_name" length="255"/>
+		<property name="productType" type="java.lang.String" column="product_type" length="100"/>
+		<property name="requestedQuantity" type="java.math.BigDecimal" column="requested_quantity" precision="20" scale="2"/>
+		<property name="requestedUnitPrice" type="java.math.BigDecimal" column="requested_unit_price" precision="20" scale="2"/>
+		<property name="diagnosisIds" type="java.lang.String" column="diagnosis_ids" length="500"/>
+		<property name="clinicalKnowledge" type="text" column="clinical_knowledge"/>
+		<property name="practitionerLicenseNumber" type="java.lang.String" column="practitioner_license_number" length="100"/>
+		<property name="approvalCode" type="java.lang.String" column="approval_code" length="100"/>
+		<property name="approvalStatus" type="java.lang.String" column="approval_status" length="50" not-null="true"/>
+		<property name="message" type="text" column="message"/>
+		<property name="requestPayload" type="text" column="request_payload"/>
+		<property name="responsePayload" type="text" column="response_payload"/>
+		<property name="responseCode" type="java.lang.Integer" column="response_code"/>
+		<property name="automaticStatusCheckCount" type="java.lang.Integer" column="automatic_status_check_count"/>
+		<property name="dateRequested" type="java.util.Date" column="date_requested"/>
+		<property name="approvedQuantity" type="java.math.BigDecimal" column="approved_quantity" precision="20" scale="2"/>
+		<property name="approvedUnitPrice" type="java.math.BigDecimal" column="approved_unit_price" precision="20" scale="2"/>
+		<property name="decisionReason" type="text" column="decision_reason"/>
+		<property name="billed" type="java.lang.Boolean" column="billed"/>
+		<property name="decidedBy" type="java.lang.String" column="decided_by" length="255"/>
+		<property name="decidedAt" type="java.lang.String" column="decided_at" length="50"/>
+		<property name="lastStatusCheck" type="java.util.Date" column="last_status_check"/>
+		<many-to-one name="creator" class="org.openmrs.User" column="creator"/>
+		<property name="dateCreated" type="java.util.Date" column="date_created" not-null="true"/>
+		<many-to-one name="changedBy" class="org.openmrs.User" column="changed_by"/>
+		<property name="dateChanged" type="java.util.Date" column="date_changed"/>
+		<property name="voided" type="java.lang.Boolean" column="voided" not-null="true"/>
+		<many-to-one name="voidedBy" class="org.openmrs.User" column="voided_by"/>
+		<property name="dateVoided" type="java.util.Date" column="date_voided"/>
+		<property name="voidReason" type="java.lang.String" column="void_reason" length="255"/>
+	</class>
+
+	<class name="MmiPatientReceptionLogEntry" table="mmi_patient_reception_log">
+		<id name="id" type="java.lang.Integer" column="mmi_patient_reception_log_id">
+			<generator class="native"/>
+		</id>
+		<property name="uuid" type="java.lang.String" column="uuid" length="38" not-null="true" unique="true"/>
+		<property name="patientId" type="java.lang.Integer" column="patient_id"/>
+		<property name="visitId" type="java.lang.Integer" column="visit_id"/>
+		<property name="encounterId" type="java.lang.Integer" column="encounter_id"/>
+		<property name="insurancePolicyId" type="java.lang.Integer" column="insurance_policy_id"/>
+		<property name="insuranceName" type="java.lang.String" column="insurance_name" length="255"/>
+		<property name="insuranceCardNo" type="java.lang.String" column="insurance_card_no" length="100"/>
+		<property name="patientIdentifier" type="java.lang.String" column="patient_identifier" length="100"/>
+		<property name="facilityFosaId" type="java.lang.String" column="facility_fosa_id" length="50"/>
+		<property name="patientType" type="java.lang.String" column="patient_type" length="50"/>
+		<property name="prescriptionRequired" type="java.lang.Boolean" column="prescription_required" not-null="true"/>
+		<property name="requestPayload" type="text" column="request_payload"/>
+		<property name="responsePayload" type="text" column="response_payload"/>
+		<property name="responseCode" type="java.lang.Integer" column="response_code"/>
+		<property name="status" type="java.lang.String" column="status" length="50" not-null="true"/>
+		<property name="receptionNumber" type="java.lang.String" column="reception_number" length="100"/>
+		<property name="bpCode" type="java.lang.String" column="bp_code" length="100"/>
+		<property name="receptionStatus" type="java.lang.String" column="reception_status" length="100"/>
+		<property name="errorMessage" type="text" column="error_message"/>
+		<many-to-one name="creator" class="org.openmrs.User" column="creator"/>
+		<property name="dateCreated" type="java.util.Date" column="date_created" not-null="true"/>
+		<many-to-one name="changedBy" class="org.openmrs.User" column="changed_by"/>
+		<property name="dateChanged" type="java.util.Date" column="date_changed"/>
+		<property name="voided" type="java.lang.Boolean" column="voided" not-null="true"/>
+		<many-to-one name="voidedBy" class="org.openmrs.User" column="voided_by"/>
+		<property name="dateVoided" type="java.util.Date" column="date_voided"/>
+		<property name="voidReason" type="java.lang.String" column="void_reason" length="255"/>
+	</class>
+
+</hibernate-mapping>

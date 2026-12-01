@@ -57,6 +57,7 @@
 		Icd11.hbm.xml
 		Queue.hbm.xml
 		RwandaEmrAppointment.hbm.xml
+		RhipInsurance.hbm.xml
 	</mappingFiles>
 
 	<extension>

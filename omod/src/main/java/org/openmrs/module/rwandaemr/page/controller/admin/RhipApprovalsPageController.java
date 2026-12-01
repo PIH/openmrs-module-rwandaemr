@@ -17,11 +17,10 @@ import org.openmrs.module.mohbilling.service.BillingService;
 import org.openmrs.module.rwandaemr.integration.IntegrationResponse;
 import org.openmrs.module.rwandaemr.integration.insurance.InsuranceEligibilityProvider;
 import org.openmrs.module.rwandaemr.integration.insurance.InsuranceIntegrationConfig;
-import org.openmrs.module.rwandaemr.integration.insurance.MmiPatientReceptionLogRepository;
+import org.openmrs.module.rwandaemr.integration.insurance.MmiPatientReceptionService;
 import org.openmrs.module.rwandaemr.integration.insurance.ProviderLicense;
 import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalDecision;
 import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalRequestLogEntry;
-import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalRequestLogRepository;
 import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalPrivileges;
 import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalRequestService;
 import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalStatusService;
@@ -68,8 +67,8 @@ public class RhipApprovalsPageController {
 	                  @SpringBean("mohBillingService") BillingService billingService,
 	                  @SpringBean InsuranceEligibilityProvider insuranceEligibilityProvider,
 	                  @SpringBean InsuranceIntegrationConfig insuranceIntegrationConfig,
-	                  @SpringBean RhipApprovalRequestLogRepository approvalRequestLogRepository,
-	                  @SpringBean MmiPatientReceptionLogRepository mmiPatientReceptionLogRepository,
+	                  @SpringBean RhipApprovalRequestService approvalRequestService,
+	                  @SpringBean MmiPatientReceptionService mmiPatientReceptionService,
 	                  @SpringBean Icd11Service icd11Service,
 	                  @SpringBean Icd11Config icd11Config,
 	                  @RequestParam(value = "openRequest", required = false) String openRequest,
@@ -106,7 +105,7 @@ public class RhipApprovalsPageController {
 		model.addAttribute("approvalPolicies", approvalPolicies);
 		model.addAttribute("selectedPolicy", selectedPolicy);
 		model.addAttribute("patientIdentifier", resolvePatientIdentifier(patient, selectedPolicy));
-		model.addAttribute("approvalIdentifier", resolveApprovalIdentifier(selectedPolicy, mmiPatientReceptionLogRepository));
+		model.addAttribute("approvalIdentifier", resolveApprovalIdentifier(selectedPolicy, mmiPatientReceptionService));
 		model.addAttribute("facilityFosaId", facilityFosaId);
 		model.addAttribute("productSearch", productSearch == null ? "" : productSearch);
 		model.addAttribute("productPage", productPage == null || productPage <= 0 ? 1 : productPage);
@@ -118,8 +117,8 @@ public class RhipApprovalsPageController {
 		model.addAttribute("icd11Enabled", icd11Config != null && icd11Config.isEnabled());
 		model.addAttribute("icd11EctSettingsBase64", getEmbeddedCodingToolSettingsBase64(icd11Config));
 		model.addAttribute("approvalRequests", toRequestViews(patient == null
-				? approvalRequestLogRepository.getRecent(50)
-				: approvalRequestLogRepository.getRecentByPatient(patient.getPatientId(), 25)));
+				? approvalRequestService.getRecentApprovalRequests(null, 50)
+				: approvalRequestService.getRecentApprovalRequests(patient.getPatientId(), 25)));
 		model.addAttribute("statusCheckHours", RhipApprovalStatusService.STATUS_CHECK_HOURS);
 		model.addAttribute("canRequestApproval", Context.hasPrivilege(PRIVILEGE_REQUEST));
 		model.addAttribute("canCheckApprovalStatus", Context.hasPrivilege(PRIVILEGE_CHECK_STATUS));
@@ -131,10 +130,9 @@ public class RhipApprovalsPageController {
 	                   @SpringBean("mohBillingService") BillingService billingService,
 		                  @SpringBean InsuranceEligibilityProvider insuranceEligibilityProvider,
 		                  @SpringBean InsuranceIntegrationConfig insuranceIntegrationConfig,
-		                  @SpringBean RhipApprovalRequestLogRepository approvalRequestLogRepository,
 		                  @SpringBean RhipApprovalStatusService approvalStatusService,
 		                  @SpringBean RhipApprovalRequestService approvalRequestService,
-		                  @SpringBean MmiPatientReceptionLogRepository mmiPatientReceptionLogRepository,
+		                  @SpringBean MmiPatientReceptionService mmiPatientReceptionService,
 	                  HttpServletResponse httpResponse,
 	                   @RequestParam(value = "action", required = false) String action,
 	                   @RequestParam(value = "approvalRequestId", required = false) Integer approvalRequestId,
@@ -155,18 +153,18 @@ public class RhipApprovalsPageController {
 	                   @RequestParam(value = "productPage", required = false) Integer productPage,
 	                   @RequestParam(value = "productLimit", required = false) Integer productLimit) {
 		if ("autoCheckStatus".equalsIgnoreCase(action)) {
-			return autoCheckStatus(httpResponse, approvalStatusService, approvalRequestLogRepository, approvalRequestIds);
+			return autoCheckStatus(httpResponse, approvalStatusService, approvalRequestService, approvalRequestIds);
 		}
 		if ("checkStatus".equalsIgnoreCase(action)) {
-			return checkStatus(ui, sessionContext, approvalStatusService, approvalRequestLogRepository,
+			return checkStatus(ui, sessionContext, approvalStatusService, approvalRequestService,
 					approvalRequestId, searchQuery, patientId, productSearch, productPage, productLimit);
 		}
 		if ("retryApproval".equalsIgnoreCase(action)) {
-			return retryApproval(ui, sessionContext, approvalRequestService, approvalRequestLogRepository,
+			return retryApproval(ui, sessionContext, approvalRequestService,
 					approvalRequestId, searchQuery, patientId, productSearch, productPage, productLimit);
 		}
 		if ("deleteApproval".equalsIgnoreCase(action)) {
-			return deleteApproval(ui, sessionContext, approvalRequestLogRepository, approvalRequestId, searchQuery,
+			return deleteApproval(ui, sessionContext, approvalRequestService, approvalRequestId, searchQuery,
 					patientId, productSearch, productPage, productLimit);
 		}
 		if (!Context.hasPrivilege(PRIVILEGE_REQUEST)) {
@@ -185,7 +183,7 @@ public class RhipApprovalsPageController {
 			String insuranceType = selectedPolicy == null ? null : selectedPolicy.getInsuranceType();
 			String facilityFosaId = insuranceIntegrationConfig.getFacilityFosaId();
 			String patientIdentifier = resolvePatientIdentifier(patient, policy);
-			receptionNumber = isMmi(insuranceType) ? resolveApprovalIdentifier(selectedPolicy, mmiPatientReceptionLogRepository) : receptionNumber;
+			receptionNumber = isMmi(insuranceType) ? resolveApprovalIdentifier(selectedPolicy, mmiPatientReceptionService) : receptionNumber;
 			practitionerLicenseNumber = getCurrentPractitionerLicenseNumber();
 		BigDecimal quantity = parseDecimal(requestedQuantity);
 		if (quantity != null && quantity.compareTo(BigDecimal.ZERO) > 0) {
@@ -219,9 +217,6 @@ public class RhipApprovalsPageController {
 		entry.setDiagnosisIds(StringUtils.join(diagnosisCodeList, ","));
 		entry.setClinicalKnowledge(StringUtils.trimToNull(clinicalKnowledge));
 		entry.setPractitionerLicenseNumber(practitionerLicenseNumber);
-		User currentUser = Context.getAuthenticatedUser();
-		entry.setCreator(currentUser == null ? null : currentUser.getUserId());
-		entry.setDateCreated(new Date());
 
 		RhipApprovalRequestService.Result result = approvalRequestService.submit(entry);
 		if (result.isSuccess()) {
@@ -236,7 +231,7 @@ public class RhipApprovalsPageController {
 	}
 
 	private String retryApproval(UiUtils ui, UiSessionContext sessionContext, RhipApprovalRequestService requestService,
-	                             RhipApprovalRequestLogRepository repository, Integer approvalRequestId,
+	                             Integer approvalRequestId,
 	                             String searchQuery, String patientId, String productSearch, Integer productPage,
 	                             Integer productLimit) {
 		if (!Context.hasPrivilege(PRIVILEGE_REQUEST)) {
@@ -244,7 +239,7 @@ public class RhipApprovalsPageController {
 					"You do not have permission to request RHIP approvals.");
 			return redirect(ui, searchQuery, patientId, null, productSearch, productPage, productLimit);
 		}
-		RhipApprovalRequestLogEntry previous = repository.getById(approvalRequestId);
+		RhipApprovalRequestLogEntry previous = requestService.getApprovalRequest(approvalRequestId);
 		if (previous == null) {
 			sessionContext.getSession().setAttribute(UiCommonsConstants.SESSION_ATTRIBUTE_ERROR_MESSAGE,
 					"Approval request was not found.");
@@ -264,7 +259,7 @@ public class RhipApprovalsPageController {
 				productSearch, productPage, productLimit);
 	}
 
-	private String deleteApproval(UiUtils ui, UiSessionContext sessionContext, RhipApprovalRequestLogRepository repository,
+	private String deleteApproval(UiUtils ui, UiSessionContext sessionContext, RhipApprovalRequestService requestService,
 	                              Integer approvalRequestId, String searchQuery, String patientId, String productSearch,
 	                              Integer productPage, Integer productLimit) {
 		if (!Context.hasPrivilege(PRIVILEGE_REQUEST)) {
@@ -272,7 +267,7 @@ public class RhipApprovalsPageController {
 					"You do not have permission to delete RHIP approval requests.");
 			return redirect(ui, searchQuery, patientId, null, productSearch, productPage, productLimit);
 		}
-		RhipApprovalRequestLogEntry entry = repository.getById(approvalRequestId);
+		RhipApprovalRequestLogEntry entry = requestService.getApprovalRequest(approvalRequestId);
 		if (entry == null) {
 			sessionContext.getSession().setAttribute(UiCommonsConstants.SESSION_ATTRIBUTE_ERROR_MESSAGE,
 					"Approval request was not found.");
@@ -284,31 +279,23 @@ public class RhipApprovalsPageController {
 							: "Only pending, failed, or rejected approval requests can be deleted.");
 			return redirect(ui, searchQuery, patientId, entry.getInsurancePolicyId(), productSearch, productPage, productLimit);
 		}
-		int deleted = repository.deleteByStatuses(entry.getId(), RhipApprovalRequestLogEntry.STATUS_PENDING,
-				"CREATED", "EDITED", "REQUESTED", RhipApprovalRequestLogEntry.STATUS_FAILED,
-				RhipApprovalRequestLogEntry.STATUS_REJECTED);
-		if (deleted > 0) {
-			sessionContext.getSession().setAttribute(UiCommonsConstants.SESSION_ATTRIBUTE_TOAST_MESSAGE,
-					"RHIP approval request deleted.");
-		}
-		else {
-			sessionContext.getSession().setAttribute(UiCommonsConstants.SESSION_ATTRIBUTE_ERROR_MESSAGE,
-					"RHIP approval request could not be deleted.");
-		}
+		requestService.voidApprovalRequest(entry, "Deleted from the RHIP approvals page");
+		sessionContext.getSession().setAttribute(UiCommonsConstants.SESSION_ATTRIBUTE_TOAST_MESSAGE,
+				"RHIP approval request deleted.");
 		Patient patient = entry.getPatientId() == null ? null : Context.getPatientService().getPatient(entry.getPatientId());
 		return redirect(ui, searchQuery, patient == null ? patientId : patient.getUuid(), entry.getInsurancePolicyId(),
 				productSearch, productPage, productLimit);
 	}
 
 	private String checkStatus(UiUtils ui, UiSessionContext sessionContext, RhipApprovalStatusService approvalStatusService,
-	                           RhipApprovalRequestLogRepository repository, Integer approvalRequestId, String searchQuery,
+	                           RhipApprovalRequestService requestService, Integer approvalRequestId, String searchQuery,
 	                           String patientId, String productSearch, Integer productPage, Integer productLimit) {
 		if (!Context.hasPrivilege(PRIVILEGE_CHECK_STATUS)) {
 			sessionContext.getSession().setAttribute(UiCommonsConstants.SESSION_ATTRIBUTE_ERROR_MESSAGE,
 					"You do not have permission to check RHIP approval status.");
 			return redirect(ui, searchQuery, patientId, null, productSearch, productPage, productLimit);
 		}
-		RhipApprovalRequestLogEntry entry = repository.getById(approvalRequestId);
+		RhipApprovalRequestLogEntry entry = requestService.getApprovalRequest(approvalRequestId);
 		if (entry == null || StringUtils.isBlank(entry.getApprovalCode())) {
 			sessionContext.getSession().setAttribute(UiCommonsConstants.SESSION_ATTRIBUTE_ERROR_MESSAGE,
 					"Approval request or approval code was not found.");
@@ -321,7 +308,7 @@ public class RhipApprovalsPageController {
 	}
 
 	private String autoCheckStatus(HttpServletResponse httpResponse, RhipApprovalStatusService approvalStatusService,
-	                               RhipApprovalRequestLogRepository repository, String approvalRequestIds) {
+	                               RhipApprovalRequestService requestService, String approvalRequestIds) {
 		Map<String, Object> payload = new LinkedHashMap<String, Object>();
 		List<Map<String, Object>> updates = new ArrayList<Map<String, Object>>();
 		payload.put("success", false);
@@ -332,7 +319,7 @@ public class RhipApprovalsPageController {
 			return null;
 		}
 		for (Integer approvalRequestId : splitIntegerIds(approvalRequestIds)) {
-			RhipApprovalRequestLogEntry entry = repository.getById(approvalRequestId);
+			RhipApprovalRequestLogEntry entry = requestService.getApprovalRequest(approvalRequestId);
 			if (entry == null || StringUtils.isBlank(entry.getApprovalCode())) {
 				continue;
 			}
@@ -342,7 +329,7 @@ public class RhipApprovalsPageController {
 			updatePayload.put("oldStatus", status);
 			updatePayload.put("newStatus", status);
 			updatePayload.put("automaticStatusCheckCount", getAutomaticStatusCheckCount(entry));
-			updatePayload.put("statusLabel", approvalStatusService.getApprovalStatusLabel(status));
+			updatePayload.put("statusLabel", RhipApprovalDecision.label(status));
 			updatePayload.put("changed", true);
 			updatePayload.put("patientName", getPatientName(entry.getPatientId()));
 			updatePayload.put("procedureName", entry.getProductName());
@@ -530,14 +517,14 @@ public class RhipApprovalsPageController {
 	}
 
 	private String resolveApprovalIdentifier(ApprovalInsurancePolicy selectedPolicy,
-	                                        MmiPatientReceptionLogRepository mmiPatientReceptionLogRepository) {
+	                                        MmiPatientReceptionService mmiPatientReceptionService) {
 		if (selectedPolicy == null || selectedPolicy.getPolicy() == null) {
 			return "";
 		}
 		InsurancePolicy policy = selectedPolicy.getPolicy();
 		if (isMmi(selectedPolicy.getInsuranceType())) {
-			return mmiPatientReceptionLogRepository == null ? "" : StringUtils.defaultString(
-					mmiPatientReceptionLogRepository.getLatestSuccessfulReceptionNumberForInsuranceCard(policy.getInsuranceCardNo()));
+			return mmiPatientReceptionService == null ? "" : StringUtils.defaultString(
+					mmiPatientReceptionService.getLatestSuccessfulReceptionNumberForInsuranceCard(policy.getInsuranceCardNo()));
 		}
 		return StringUtils.defaultString(resolvePatientIdentifier(policy.getOwner(), policy));
 	}
