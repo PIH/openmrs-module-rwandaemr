@@ -302,8 +302,7 @@ hospital is the parent location of the current user's login location. For
 scheduled appointment reminders, where there may be no interactive login
 location, RwandaEMR uses the parent of the appointment service point. The same
 signature is applied to appointment confirmation, reminder and reschedule
-messages, lab-result notifications, custom lab messages, and payment-clearance
-messages. A hospital name already present at the end of a message is not added
+messages, lab-result notifications and custom lab messages. A hospital name already present at the end of a message is not added
 again.
 
 ### Laboratory-result SMS notifications
