@@ -3,6 +3,7 @@ package org.openmrs.module.rwandaemr.task;
 import org.openmrs.module.rwandaemr.integration.UpdateClientRegistryTask;
 import org.openmrs.module.rwandaemr.integration.UpdateShrEncounterTask;
 import org.openmrs.module.rwandaemr.integration.UpdateShrObsTask;
+import org.openmrs.module.rwandaemr.integration.cancerregistry.CancerRegistryPushTask;
 import org.openmrs.module.rwandaemr.integration.insurance.RhipApprovalStatusCheckTask;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,7 +32,8 @@ public class RwandaEmrScheduledTaskExecutor extends ScheduledExecutorFactoryBean
                 task(fiveMinutes, tenMinutes, UpdateShrEncounterTask.class),
                 task(fiveMinutes, tenMinutes, UpdateShrObsTask.class),
                 task(fiveMinutes, fiveMinutes, MarkOrdersAsFulfilledOrExpiredTask.class),
-                task(fiveMinutes, fiveMinutes, RhipApprovalStatusCheckTask.class)
+                task(fiveMinutes, fiveMinutes, RhipApprovalStatusCheckTask.class),
+                task(fiveMinutes, fiveMinutes, CancerRegistryPushTask.class)
         );
     }
 

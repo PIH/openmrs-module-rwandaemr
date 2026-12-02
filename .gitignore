@@ -6,6 +6,10 @@ target
 
 *.iml
 .idea/*
+.agents
+.claudetools
+.codex
+
 
 # Files that are Auto-generated as part of build #
 omod/package.json

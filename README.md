@@ -179,6 +179,62 @@ Patient`. Queue administrators need `RwandaEMR Queue: Configure` for service
 point mappings and `RwandaEMR Queue: View All Locations` for cross-location
 visibility.
 
+### HTML Form Entry queueing patient tag
+
+RwandaEMR registers the custom `<queueingPatient/>` HTML Form Entry tag when
+the module starts. Add the tag inside an HTML Form Entry form to let the user
+send a patient to a queue service point during form submission:
+
+```xml
+<queueingPatient/>
+```
+
+The tag displays a **Service point** dropdown listing all locations tagged as
+`Login Location`, and a **Priority** dropdown with the supported queue
+priorities (Emergency, Elderly, Pregnant, Child, Disability, Not Emergency).
+The section is titled **Queueing Patient in Service**.
+
+When the form is submitted, RwandaEMR creates a queue entry with status
+`WAITING` at the selected service point. The same duplicate prevention used by
+registration applies: if the patient already has an active queue entry at the
+selected service point within 24 hours, the existing entry is returned instead
+of creating a duplicate.
+
+The tag supports ENTER and EDIT modes. In VIEW mode it displays an informational
+message. Only one `<queueingPatient/>` tag should be used in a form.
+
+#### Tag attributes
+
+| Attribute | Default | Description |
+| --- | --- | --- |
+| `id` | `queueing-patient` | HTML identifier for the widget. It must start with a letter and contain only letters, numbers, `_`, or `-`. |
+| `required` | `false` | Set to `true` to require a service point selection when entering a new form. |
+| `showPriority` | `true` | Set to `false` to hide the priority dropdown. Priority defaults to `NORMAL` when hidden. |
+
+Basic usage with all defaults (not required, priority shown):
+
+```xml
+<queueingPatient/>
+```
+
+Require a service point selection:
+
+```xml
+<queueingPatient required="true"/>
+```
+
+Hide the priority dropdown:
+
+```xml
+<queueingPatient showPriority="false"/>
+```
+
+#### Configuration and permissions
+
+The available service points are all OpenMRS locations tagged as
+`Login Location`. The user entering the form needs `RwandaEMR Queue: Manage`
+so the tag can create the queue entry.
+
 ## Service-point appointments
 
 The appointment capacity feature is separate from the legacy
@@ -234,6 +290,12 @@ schedules that still have capacity. Each option displays the date, remaining
 capacity, assigned provider, and timetable note. The Request Appointment page
 uses the same information and order.
 
+The tag supports all HTML Form Entry modes. ENTER and EDIT display the booking
+controls; leaving the selection empty while editing does not create another
+booking or block saving the encounter. VIEW displays the patient's booked
+appointment schedules in a read-only table, including date, service point,
+provider, status, and note.
+
 The selected schedule is validated again when the form is submitted. This
 prevents a stale page from booking a schedule that has since been closed or
 filled. After HTML Form Entry successfully saves the encounter, RwandaEMR calls
@@ -251,7 +313,7 @@ The tag supports these optional attributes:
 | Attribute | Default | Description |
 | --- | --- | --- |
 | `id` | `appointment-booking` | HTML identifier for the widget. It must start with a letter and contain only letters, numbers, `_`, or `-`. |
-| `required` | `true` | Set to `false` to allow the form to be submitted without booking an appointment. |
+| `required` | `false` | Set to `true` to require an appointment when entering a new form. |
 | `notes` | empty | Notes saved on the appointment booking. |
 | `servicePoints` | all appointment service points | Comma-separated service points to display. Each value may be an OpenMRS location ID, UUID, or exact location name. |
 
@@ -277,10 +339,10 @@ shown only once. If a configured ID, UUID, or name does not match an available
 appointment service-point location, the form reports an `Unknown appointment
 service point` design error instead of silently displaying an unintended list.
 
-To make appointment selection optional:
+To require appointment selection when entering a new form:
 
 ```xml
-<appointmentBooking required="false"/>
+<appointmentBooking required="true"/>
 ```
 
 #### Configuration and permissions

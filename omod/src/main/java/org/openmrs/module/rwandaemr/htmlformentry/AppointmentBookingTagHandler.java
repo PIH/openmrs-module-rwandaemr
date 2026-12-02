@@ -13,7 +13,9 @@ public class AppointmentBookingTagHandler extends SubstitutionTagHandler {
     protected String getSubstitution(FormEntrySession session, FormSubmissionController controller,
                                      Map<String, String> attributes) throws BadFormDesignException {
         AppointmentBookingElement element = new AppointmentBookingElement(session.getContext(), attributes);
-        controller.addAction(element);
+        if (org.openmrs.module.htmlformentry.FormEntryContext.Mode.VIEW != session.getContext().getMode()) {
+            controller.addAction(element);
+        }
         return element.generateHtml(session.getContext());
     }
 }
