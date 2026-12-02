@@ -294,6 +294,14 @@
 	</globalProperty>
 
 	<globalProperty>
+		<property>rwandaemr.pathology.resultSmsTemplate</property>
+		<defaultValue></defaultValue>
+		<description>
+			SMS telling the patient their pathology result is available, sent once when a pathologist signs the case out, through rbcmessaging and the server's SMS gateway (rbcmessaging.gateway). The hospital's name is added on a second line; {patientName} is replaced. Leave empty to send no SMS.
+		</description>
+	</globalProperty>
+
+	<globalProperty>
 		<property>rwandaemr.pathology.reportLogo</property>
 		<defaultValue></defaultValue>
 		<description>

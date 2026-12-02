@@ -45,6 +45,7 @@ public class PathologyCaseServiceTest {
 	private Encounter report;
 	private TestOrder biopsy;
 	private TestOrder boneMarrow;
+	private final List<Integer> notifiedRequests = new ArrayList<Integer>();
 
 	@BeforeEach
 	public void setUp() {
@@ -70,6 +71,17 @@ public class PathologyCaseServiceTest {
 			@Override
 			protected boolean hasPrivilege(String privilege) {
 				return privileges.contains(privilege);
+			}
+
+			@Override
+			public void notifyPatientOfResult(Integer encounterId) {
+				// Called once the sign out is saved; tested on its own below
+				notifiedRequests.add(encounterId);
+			}
+
+			@Override
+			protected PathologyCaseService getSelf() {
+				return this;
 			}
 		};
 
@@ -224,6 +236,26 @@ public class PathologyCaseServiceTest {
 		service.reject(encounter, "Not labelled");
 		assertThrows(IllegalStateException.class,
 				() -> service.recordReport(encounter, report, steps(PathologyStatus.GROSSED)));
+	}
+
+	@Test
+	public void shouldTellThePatientTheResultIsAvailableOnceSignedOut() {
+		service.receive(encounter);
+		service.recordReport(encounter, report, steps(PathologyStatus.PROCESSED));
+		privileges.add(PathologyConfig.PRIVILEGE_SIGN_OUT);
+
+		service.signOut(encounter);
+
+		assertThat(notifiedRequests, contains(10));
+	}
+
+	@Test
+	public void shouldNormalizeRwandanMobileNumbersForTheResultSms() {
+		assertThat(PathologyCaseService.normalizePhone("0788 123 456"), equalTo("250788123456"));
+		assertThat(PathologyCaseService.normalizePhone("+250788123456"), equalTo("250788123456"));
+		assertThat(PathologyCaseService.normalizePhone("788123456"), equalTo("250788123456"));
+		assertThat(PathologyCaseService.normalizePhone("12345"), equalTo(null));
+		assertThat(PathologyCaseService.normalizePhone(null), equalTo(null));
 	}
 
 	@Test

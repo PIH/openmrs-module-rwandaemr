@@ -6,6 +6,8 @@ import org.apache.commons.lang.BooleanUtils;
 import org.openmrs.BaseOpenmrsData;
 import org.openmrs.Encounter;
 
+import java.util.Date;
+
 /**
  * A pathology request, from the time the lab receives its specimen.  There is one case for each request encounter, and
  * its accession number is recorded on each pathology order of the encounter.
@@ -34,6 +36,16 @@ public class PathologyCase extends BaseOpenmrsData {
 	 * The pathology report, whose results move the case through the lab, or null until the report is first saved
 	 */
 	private Encounter reportEncounter;
+
+	/**
+	 * When the patient was sent the SMS that their result is available, after the case was signed out
+	 */
+	private Date datePatientNotified;
+
+	/**
+	 * Why the SMS could not be sent, if it failed
+	 */
+	private String patientNotificationError;
 
 	@Override
 	public Integer getId() {

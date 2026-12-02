@@ -1,9 +1,18 @@
 package org.openmrs.module.rwandaemr.pathology;
 
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.openmrs.Encounter;
+import org.openmrs.Patient;
+import org.openmrs.PersonAttribute;
+import org.openmrs.PersonAttributeType;
+import org.openmrs.module.rbcmessaging.api.RBCMessagingService;
+import org.openmrs.module.rwandaemr.RwandaEmrConfig;
+import org.openmrs.module.rwandaemr.sms.SmsMessageFormatter;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.openmrs.Order;
 import org.openmrs.OrderType;
 import org.openmrs.TestOrder;
@@ -16,6 +25,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -178,7 +188,100 @@ public class PathologyCaseService {
 		caseRepository.saveCase(pathologyCase);
 		updateOrders(orders, pathologyCase, null);
 		log.info("Pathology case " + pathologyCase.getAccessionNumber() + " signed out");
+		notifyPatientOnceSignedOut(encounter.getEncounterId());
 		return pathologyCase;
+	}
+
+	/**
+	 * Tells the patient their result is available once the sign out is saved, so that a failed SMS never undoes it
+	 */
+	private void notifyPatientOnceSignedOut(Integer encounterId) {
+		if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+			getSelf().notifyPatientOfResult(encounterId);
+			return;
+		}
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void afterCommit() {
+				try {
+					getSelf().notifyPatientOfResult(encounterId);
+				}
+				catch (RuntimeException e) {
+					log.error("Unable to tell the patient of request " + encounterId + " that the pathology result is available", e);
+				}
+			}
+		});
+	}
+
+	/**
+	 * Sends the patient the SMS that their result is available (rwandaemr.pathology.resultSmsTemplate), once, for a
+	 * signed out case, through rbcmessaging and the server's SMS gateway.  Records when it was sent, or why it failed.
+	 */
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public void notifyPatientOfResult(Integer encounterId) {
+		Encounter encounter = Context.getEncounterService().getEncounter(encounterId);
+		PathologyCase pathologyCase = encounter == null ? null : getCase(encounter);
+		String template = pathologyConfig.getResultSmsTemplate();
+		if (pathologyCase == null || pathologyCase.getStatus() != PathologyStatus.SIGNED_OUT
+				|| pathologyCase.getDatePatientNotified() != null || template == null) {
+			return;
+		}
+		Patient patient = encounter.getPatient();
+		String phoneNumber = normalizePhone(getPhoneNumber(patient));
+		try {
+			if (phoneNumber == null) {
+				throw new IllegalStateException("The patient has no valid mobile phone number");
+			}
+			String name = patient.getPersonName() == null ? "" : patient.getPersonName().getFullName();
+			sendSms(phoneNumber, appendHospitalName(template.replace("{patientName}", name), encounter));
+			pathologyCase.setDatePatientNotified(new Date());
+			pathologyCase.setPatientNotificationError(null);
+			log.info("Patient of pathology case " + pathologyCase.getAccessionNumber() + " told the result is available");
+		}
+		catch (RuntimeException e) {
+			log.warn("Unable to send the pathology result SMS of case " + pathologyCase.getAccessionNumber(), e);
+			pathologyCase.setPatientNotificationError(StringUtils.abbreviate(
+					StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName()), 255));
+		}
+		caseRepository.savePatientNotification(pathologyCase);
+	}
+
+	/**
+	 * @return the patient's phone number as 2507XXXXXXXX, or null if it is not a Rwandan mobile number
+	 */
+	static String normalizePhone(String phoneNumber) {
+		String digits = phoneNumber == null ? "" : phoneNumber.replaceAll("[^0-9]", "");
+		if (digits.startsWith("250") && digits.length() == 12) {
+			return digits;
+		}
+		if (digits.startsWith("0") && digits.length() == 10) {
+			return "250" + digits.substring(1);
+		}
+		if (digits.startsWith("7") && digits.length() == 9) {
+			return "250" + digits;
+		}
+		return null;
+	}
+
+	protected String getPhoneNumber(Patient patient) {
+		PersonAttributeType type = Context.getRegisteredComponents(RwandaEmrConfig.class).get(0).getTelephoneNumber();
+		PersonAttribute attribute = type == null || patient == null ? null : patient.getAttribute(type);
+		return attribute == null ? null : attribute.getValue();
+	}
+
+	protected String appendHospitalName(String message, Encounter encounter) {
+		return new SmsMessageFormatter().appendHospitalName(message, encounter.getLocation());
+	}
+
+	protected void sendSms(String phoneNumber, String message) {
+		Context.getService(RBCMessagingService.class).sendSms(phoneNumber, message);
+	}
+
+	/**
+	 * This service with its transactions, to call from a transaction synchronization
+	 */
+	protected PathologyCaseService getSelf() {
+		return Context.getRegisteredComponents(PathologyCaseService.class).get(0);
 	}
 
 	/**

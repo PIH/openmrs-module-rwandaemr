@@ -110,6 +110,14 @@ public class PathologyCaseRepository {
 		getSession().saveOrUpdate(pathologyCase);
 	}
 
+	/**
+	 * Records that the patient was told of the result, or why they could not be.  Not a change of status.
+	 */
+	@Transactional
+	public void savePatientNotification(PathologyCase pathologyCase) {
+		getSession().saveOrUpdate(pathologyCase);
+	}
+
 	private Session getSession() {
 		return dbSessionFactory.getHibernateSessionFactory().getCurrentSession();
 	}

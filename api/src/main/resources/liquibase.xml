@@ -1219,4 +1219,16 @@
                                  baseColumnNames="voided_by" referencedTableName="users" referencedColumnNames="user_id"/>
     </changeSet>
 
+    <!-- RWA-1111: the SMS telling the patient that the result is available, sent when the case is signed out -->
+    <changeSet id="RWA-1111-pathology-case-patient-notified" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="rwandaemr_pathology_case"/>
+            <not><columnExists tableName="rwandaemr_pathology_case" columnName="date_patient_notified"/></not>
+        </preConditions>
+        <addColumn tableName="rwandaemr_pathology_case">
+            <column name="date_patient_notified" type="datetime"/>
+            <column name="patient_notification_error" type="varchar(255)"/>
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

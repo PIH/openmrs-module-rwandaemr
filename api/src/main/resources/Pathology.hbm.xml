@@ -21,6 +21,8 @@
 		</property>
 		<property name="rejectionReason" type="java.lang.String" column="rejection_reason" length="255"/>
 		<many-to-one name="reportEncounter" class="org.openmrs.Encounter" column="report_encounter_id"/>
+		<property name="datePatientNotified" type="java.util.Date" column="date_patient_notified"/>
+		<property name="patientNotificationError" type="java.lang.String" column="patient_notification_error" length="255"/>
 		<many-to-one name="creator" class="org.openmrs.User" column="creator" not-null="true"/>
 		<property name="dateCreated" type="java.util.Date" column="date_created" not-null="true"/>
 		<many-to-one name="changedBy" class="org.openmrs.User" column="changed_by"/>

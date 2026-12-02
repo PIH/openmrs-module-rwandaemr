@@ -80,6 +80,12 @@ public class PathologyConfig {
 	 */
 	public static final String GP_REPORT_LOGO = "rwandaemr.pathology.reportLogo";
 
+	/**
+	 * The SMS telling the patient their pathology result is available, sent when the case is signed out; the hospital's
+	 * name is added on a second line.  {patientName} is replaced.  No SMS is sent when it is empty.
+	 */
+	public static final String GP_RESULT_SMS_TEMPLATE = "rwandaemr.pathology.resultSmsTemplate";
+
 	public static final String PRIVILEGE_PATIENT_ORDERS = "Task: rwandaemr.pathologyorders";
 	public static final String PRIVILEGE_VIEW_QUEUE = "Task: rwandaemr.pathologyQueue";
 	public static final String PRIVILEGE_PROCESS_SPECIMENS = "Task: rwandaemr.pathology.processSpecimens";
@@ -187,6 +193,13 @@ public class PathologyConfig {
 			concept = conceptService.getConcept(Integer.valueOf(ref));
 		}
 		return concept;
+	}
+
+	/**
+	 * @return the SMS telling the patient their result is available, or null to send none
+	 */
+	public String getResultSmsTemplate() {
+		return StringUtils.trimToNull(administrationService.getGlobalProperty(GP_RESULT_SMS_TEMPLATE));
 	}
 
 	/**
