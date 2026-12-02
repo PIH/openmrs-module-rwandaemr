@@ -252,8 +252,6 @@
 		</description>
 	</globalProperty>
 
-
-
 	<globalProperty>
 		<property>rwandaemr.insuranceIntegration.baseUrl</property>
 		<defaultValue></defaultValue>
@@ -336,123 +334,21 @@
 	</globalProperty>
 
 	<globalProperty>
-		<property>rwandaemr.sms.enabled</property>
-		<defaultValue>false</defaultValue>
-		<description>Whether shared Rwanda EMR SMS gateway sending is enabled</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.sms.username</property>
-		<defaultValue></defaultValue>
-		<description>InTouch SMS gateway username</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.sms.password</property>
-		<defaultValue></defaultValue>
-		<description>InTouch SMS gateway password</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.sms.postUrl</property>
-		<defaultValue></defaultValue>
-		<description>InTouch SMS HTTP send endpoint</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.sms.sender</property>
-		<defaultValue></defaultValue>
-		<description>Sender name shown on SMS notifications</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.sms.coding</property>
-		<defaultValue></defaultValue>
-		<description>InTouch SMS coding parameter</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.sms.dlrUrl</property>
-		<defaultValue></defaultValue>
-		<description>Public URL where InTouch should send SMS delivery reports</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.sms.dlrLevel</property>
-		<defaultValue></defaultValue>
-		<description>InTouch SMS delivery report level, typically 2</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.sms.connectionTimeout</property>
-		<defaultValue></defaultValue>
-		<description>InTouch SMS connection timeout in milliseconds</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.sms.readTimeout</property>
-		<defaultValue></defaultValue>
-		<description>InTouch SMS read timeout in milliseconds</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.paymentClearance.messageTemplate</property>
-		<defaultValue>{patientName}, turemeza ko serivisi zose wahawe mu bitaro zishyuwe. Itariki: {timestamp}</defaultValue>
-		<description>SMS sent after all patient bills are paid. Supported placeholders: {patientName}, {timestamp}</description>
-	</globalProperty>
-
-	<globalProperty>
 		<property>rwandaemr.labNotification.enabled</property>
 		<defaultValue>false</defaultValue>
-		<description>Whether patients are automatically sent an SMS after their laboratory results are completed</description>
+		<description>Whether lab staff can notify patients by SMS that their laboratory results are available (Notify Patient on the lab orders page)</description>
 	</globalProperty>
 
 	<globalProperty>
-		<property>rwandaemr.labNotification.intouch.url</property>
-		<defaultValue>http://41.186.44.171:1401/send</defaultValue>
-		<description>InTouch SMS gateway URL for sending high-volume SMS messages</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.labNotification.intouch.username</property>
-		<defaultValue></defaultValue>
-		<description>InTouch SMS gateway username</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.labNotification.intouch.password</property>
-		<defaultValue></defaultValue>
-		<description>InTouch SMS gateway password</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.labNotification.intouch.sender</property>
-		<defaultValue></defaultValue>
-		<description>Sender name shown on lab result SMS notifications</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.labNotification.intouch.coding</property>
-		<defaultValue>0</defaultValue>
-		<description>InTouch SMS message coding value</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.labNotification.intouch.dlrUrl</property>
-		<defaultValue></defaultValue>
-		<description>Public URL that InTouch should call with delivery reports</description>
-	</globalProperty>
-
-	<globalProperty>
-		<property>rwandaemr.labNotification.intouch.dlrLevel</property>
-		<defaultValue>2</defaultValue>
-		<description>InTouch delivery report level, typically 2 for terminal delivery reports</description>
+		<property>rwandaemr.labNotification.autoSend</property>
+		<defaultValue>false</defaultValue>
+		<description>Whether an SMS is also sent automatically each time a laboratory order is completed (one SMS per order)</description>
 	</globalProperty>
 
 	<globalProperty>
 		<property>rwandaemr.labNotification.messageTemplate</property>
-		<defaultValue>Ibisubizo by'ibizamini byawe bya laboratwari byabonetse kuri {facility}. Garuka ku kigo nderabuzima cyangwa uvugane n'umuganga wawe.</defaultValue>
-		<description>SMS template for lab result notifications. Supported placeholders: {facility}, {patientName}, {order}</description>
+		<defaultValue>{patientName}. Ibisubizo by'ibizamini byawe byabonetse. Wasubira aho muganga wagusuzumye akorera.</defaultValue>
+		<description>SMS template for lab result notifications; the hospital name is added on a second line. Supported placeholders: {patientName}, {facility}, {orders} (test names)</description>
 	</globalProperty>
 
 	<globalProperty>

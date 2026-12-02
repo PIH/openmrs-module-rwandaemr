@@ -1,9 +1,9 @@
-package org.openmrs.module.rwandaemr.labnotification;
+package org.openmrs.module.rwandaemr.sms;
 
 import lombok.Data;
 
 @Data
-public class IntouchSmsResponse {
+public class SmsResponse {
 
 	private boolean success;
 	private Integer responseCode;

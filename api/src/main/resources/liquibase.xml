@@ -1155,4 +1155,19 @@
         </createIndex>
     </changeSet>
 
+    <!-- RWA-1077: SMS go through rbcmessaging; the module's own SMS gateway settings and the payment clearance SMS are removed. -->
+    <changeSet id="RWA-1077-remove-sms-gateway-and-payment-clearance-settings" author="bniyonshuti">
+        <delete tableName="global_property">
+            <where>property like 'rwandaemr.sms.%' or property like 'rwandaemr.labNotification.intouch.%' or property = 'rwandaemr.paymentClearance.messageTemplate'</where>
+        </delete>
+    </changeSet>
+
+    <changeSet id="RWA-1077-drop-payment-clearance-sms-log" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="payment_clearance_sms_log"/>
+        </preConditions>
+        <comment>The payment clearance SMS is no longer used</comment>
+        <dropTable tableName="payment_clearance_sms_log"/>
+    </changeSet>
+
 </databaseChangeLog>

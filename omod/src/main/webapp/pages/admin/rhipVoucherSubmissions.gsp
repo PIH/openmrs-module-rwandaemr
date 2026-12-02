@@ -367,9 +367,7 @@
 
     function submitRhipVoucher(form) {
         var action = jq(form).find("input[name=action]").val();
-        var prompt = action === "clearance"
-            ? "Are you sure you want to send payment clearance SMS to this patient?"
-            : action === "confirm"
+        var prompt = action === "confirm"
             ? "Are you sure you want to confirm and close this RHIP voucher?"
             : "Are you sure you want to send the RHIP voucher for this global bill?";
         if (!confirm(prompt)) {
@@ -491,7 +489,6 @@
                     <th>Total</th>
                     <th>Status</th>
                     <th>Payment</th>
-                    <th>Clearance SMS</th>
                     <th>Last Attempt</th>
                     <th>Actions</th>
                 </tr>
@@ -526,35 +523,9 @@
                             <span class="rhip-chip rhip-chip-${ row.paymentStatusClass }">${ row.paymentStatusLabel }</span>
                             <div class="rhip-muted">${ row.patientBillCount } bill(s)</div>
                         </td>
-                        <td>
-                            <% if (row.clearanceStatus) { %>
-                                <span class="rhip-chip rhip-chip-${ row.clearanceStatus }">${ ui.format(row.clearanceStatus) }</span>
-                                <div class="rhip-muted">${ row.clearanceDate ? ui.formatDatePretty(row.clearanceDate) : "" }</div>
-                            <% } else { %>
-                                <span class="rhip-muted">Not sent</span>
-                            <% } %>
-                        </td>
                         <td>${ row.lastSubmissionDate ? ui.formatDatePretty(row.lastSubmissionDate) : "" }</td>
                         <td class="rhip-actions" onclick="event.stopPropagation();">
                             <div class="rhip-action-group">
-                            <% if (canSendClearance) { %>
-                                <form method="post" action="${ ui.pageLink("rwandaemr", "admin/rhipVoucherSubmissions") }" onsubmit="return submitRhipVoucher(this);">
-                                    <input type="hidden" name="action" value="clearance"/>
-                                    <input type="hidden" name="globalBillId" value="${ globalBillId }"/>
-                                    <input type="hidden" name="dischargeStartDate" value="${ dischargeStartDate }"/>
-                                    <input type="hidden" name="dischargeEndDate" value="${ dischargeEndDate }"/>
-                                    <input type="hidden" name="insuranceId" value="${ insuranceId }"/>
-                                    <input type="hidden" name="status" value="${ status }"/>
-                                    <input type="hidden" name="query" value="${ ui.encodeHtmlAttribute(query) }"/>
-                                    <input type="hidden" name="sortBy" value="${ sortBy }"/>
-                                    <input type="hidden" name="sortDirection" value="${ sortDirection }"/>
-                                    <input type="hidden" name="page" value="${ page }"/>
-                                    <input type="hidden" name="pageSize" value="${ pageSize }"/>
-                                    <button class="confirm" type="submit" ${ row.allPatientBillsPaid ? "" : "disabled=\"disabled\"" } title="${ row.allPatientBillsPaid ? "Send payment clearance SMS" : "Available only when all patient bills are paid" }" aria-label="${ row.allPatientBillsPaid ? "Send payment clearance SMS" : "Available only when all patient bills are paid" }">
-                                        <i class="icon-phone"></i>
-                                    </button>
-                                </form>
-                            <% } %>
                             <% if (row.effectiveStatus == "NOT_SENT" && canSend) { %>
                                 <form method="post" action="${ ui.pageLink("rwandaemr", "admin/rhipVoucherSubmissions") }" onsubmit="return submitRhipVoucher(this);">
                                     <input type="hidden" name="action" value="send"/>
@@ -616,7 +587,7 @@
                         </td>
                     </tr>
                     <tr id="rhip-detail-${ globalBillId }" class="rhip-detail-row">
-                        <td colspan="11">
+                        <td colspan="10">
                             <div class="rhip-detail-grid">
                                 <div class="rhip-detail-card">
                                     <h4>Global Bill Summary</h4>

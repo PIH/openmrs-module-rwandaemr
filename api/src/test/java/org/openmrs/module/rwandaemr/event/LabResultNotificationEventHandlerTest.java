@@ -29,6 +29,7 @@ public class LabResultNotificationEventHandlerTest {
 		notificationService = mock(LabNotificationService.class);
 		handler = new LabResultNotificationEventHandler(config, notificationService);
 		when(config.isEnabled()).thenReturn(true);
+		when(config.isAutoSendEnabled()).thenReturn(true);
 	}
 
 	@Test
@@ -38,7 +39,7 @@ public class LabResultNotificationEventHandlerTest {
 
 		handler.afterTransactionCompletion(1, Arrays.asList(event, event), Status.STATUS_COMMITTED);
 
-		verify(notificationService).notifyPatient("order-uuid", null, null, false);
+		verify(notificationService).notifyPatient(null, Collections.singletonList("order-uuid"), null, null, false);
 	}
 
 	@Test
@@ -49,7 +50,7 @@ public class LabResultNotificationEventHandlerTest {
 		handler.afterTransactionCompletion(1,
 				Collections.singletonList(event(order, OpenmrsObjectEvent.Operation.UPDATE)), Status.STATUS_COMMITTED);
 
-		verify(notificationService, never()).notifyPatient("order-uuid", null, null, false);
+		verify(notificationService, never()).notifyPatient(null, Collections.singletonList("order-uuid"), null, null, false);
 	}
 
 	@Test
@@ -59,7 +60,7 @@ public class LabResultNotificationEventHandlerTest {
 		handler.afterTransactionCompletion(1,
 				Collections.singletonList(event(order, OpenmrsObjectEvent.Operation.UPDATE)), Status.STATUS_ROLLEDBACK);
 
-		verify(notificationService, never()).notifyPatient("order-uuid", null, null, false);
+		verify(notificationService, never()).notifyPatient(null, Collections.singletonList("order-uuid"), null, null, false);
 	}
 
 	@Test
@@ -70,7 +71,7 @@ public class LabResultNotificationEventHandlerTest {
 		handler.afterTransactionCompletion(1,
 				Collections.singletonList(event(order, OpenmrsObjectEvent.Operation.UPDATE)), Status.STATUS_COMMITTED);
 
-		verify(notificationService, never()).notifyPatient("order-uuid", null, null, false);
+		verify(notificationService, never()).notifyPatient(null, Collections.singletonList("order-uuid"), null, null, false);
 	}
 
 	@Test
@@ -82,7 +83,7 @@ public class LabResultNotificationEventHandlerTest {
 		handler.afterTransactionCompletion(1,
 				Collections.singletonList(event(order, OpenmrsObjectEvent.Operation.UPDATE)), Status.STATUS_COMMITTED);
 
-		verify(notificationService, never()).notifyPatient("order-uuid", null, null, false);
+		verify(notificationService, never()).notifyPatient(null, Collections.singletonList("order-uuid"), null, null, false);
 	}
 
 	private TestOrder completedOrder(String uuid) {
