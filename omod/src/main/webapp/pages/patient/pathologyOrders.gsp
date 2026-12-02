@@ -8,7 +8,7 @@ ${ ui.includeFragment("coreapps", "patientHeader", [ patient: patient.patient ])
     var breadcrumbs = [
         { icon: "icon-home", link: '/' + OPENMRS_CONTEXT_PATH + '/index.htm' },
         { label: '${ui.encodeJavaScript(ui.encodeHtmlContent(ui.format(patient.patient)))}', link: '${ui.pageLink("coreapps", "clinicianfacing/patient", ["patientId": patient.id])}' },
-        { label: "Pathology Orders" }
+        { label: '${ ui.encodeJavaScript(ui.encodeHtmlContent(ui.message("rwandaemr.pathology.orders.title"))) }' }
     ];
 
     jq(document).ready(function() {
@@ -35,7 +35,7 @@ ${ ui.includeFragment("coreapps", "patientHeader", [ patient: patient.patient ])
     .po-muted { color: #78909c; font-size: 12px; }
 </style>
 
-<h3>Pathology Orders</h3>
+<h3>${ ui.message("rwandaemr.pathology.orders.title") }</h3>
 
 <div style="width:100%; text-align: right; padding-bottom: 5px;">
     <button id="add-button">${ui.message("rwandaemr.drugAdministrations.add")}</button>
@@ -44,13 +44,13 @@ ${ ui.includeFragment("coreapps", "patientHeader", [ patient: patient.patient ])
 <table id="pathology-order-table">
     <thead>
     <tr>
-        <th>Requested</th>
-        <th>Accession Number</th>
-        <th>Tests</th>
-        <th>Requested By</th>
-        <th>Payment</th>
-        <th>Status</th>
-        <th>Request Form</th>
+        <th>${ ui.message("rwandaemr.pathology.orders.requested") }</th>
+        <th>${ ui.message("rwandaemr.pathology.orders.accessionNumber") }</th>
+        <th>${ ui.message("rwandaemr.pathology.orders.tests") }</th>
+        <th>${ ui.message("rwandaemr.pathology.orders.requestedBy") }</th>
+        <th>${ ui.message("rwandaemr.pathology.orders.payment") }</th>
+        <th>${ ui.message("rwandaemr.pathology.orders.status") }</th>
+        <th>${ ui.message("rwandaemr.pathology.orders.requestForm") }</th>
     </tr>
     </thead>
     <tbody>
@@ -69,7 +69,7 @@ ${ ui.includeFragment("coreapps", "patientHeader", [ patient: patient.patient ])
             ${ ui.encodeHtmlContent(request.accessionNumber ?: "") }
         </td>
         <td>
-            <% if (request.urgent) { %><span class="po-chip po-urgent">URGENT</span><% } %>
+            <% if (request.urgent) { %><span class="po-chip po-urgent">${ ui.message("rwandaemr.pathology.orders.urgent") }</span><% } %>
             ${ ui.encodeHtmlContent(request.tests.join(", ")) }
             <div class="po-muted">${ ui.encodeHtmlContent(request.orderNumbers.join(", ")) }</div>
         </td>
@@ -89,14 +89,14 @@ ${ ui.includeFragment("coreapps", "patientHeader", [ patient: patient.patient ])
             <a href="${ ui.pageLink("htmlformentryui", "htmlform/viewEncounterWithHtmlForm", [
                     "patientId": patient.patient.uuid,
                     "encounter": request.encounterUuid,
-                    "returnUrl": ui.pageLink("rwandaemr", "patient/pathologyOrders", ["patientId": patient.id])]) }">View</a>
+                    "returnUrl": ui.pageLink("rwandaemr", "patient/pathologyOrders", ["patientId": patient.id])]) }">${ ui.message("rwandaemr.pathology.orders.view") }</a>
             <% if (request.reportEncounterUuid && (status == "SIGNED_OUT" || canSeeUnsignedReports)) { %>
                 <br/><a href="${ ui.pageLink("htmlformentryui", "htmlform/viewEncounterWithHtmlForm", [
                     "patientId": patient.patient.uuid,
                     "encounter": request.reportEncounterUuid,
-                    "returnUrl": ui.pageLink("rwandaemr", "patient/pathologyOrders", ["patientId": patient.id])]) }">View results</a>
+                    "returnUrl": ui.pageLink("rwandaemr", "patient/pathologyOrders", ["patientId": patient.id])]) }">${ ui.message("rwandaemr.pathology.orders.viewResults") }</a>
                 <% if (status == "SIGNED_OUT") { %>
-                    <br/><a target="_blank" rel="noopener" href="${ ui.pageLink("rwandaemr", "pathology/pathologyReportPrint", ["request": request.encounterUuid]) }">Print report</a>
+                    <br/><a target="_blank" rel="noopener" href="${ ui.pageLink("rwandaemr", "pathology/pathologyReportPrint", ["request": request.encounterUuid]) }">${ ui.message("rwandaemr.pathology.orders.printReport") }</a>
                 <% } %>
             <% } %>
         </td>
@@ -109,6 +109,6 @@ ${ ui.includeFragment("coreapps", "patientHeader", [ patient: patient.patient ])
 <div>
     <input id="return-button" type="button" class="cancel" value="${ ui.message("rwandaemr.encounterList.return") }"/>
     <% if (canSeeQueue) { %>
-        <a href="${ ui.pageLink("rwandaemr", "pathology/pathologyQueue") }" style="margin-left: 12px;">Pathology Queue &rarr;</a>
+        <a href="${ ui.pageLink("rwandaemr", "pathology/pathologyQueue") }" style="margin-left: 12px;">${ ui.message("rwandaemr.pathology.orders.queue") } &rarr;</a>
     <% } %>
 </div>

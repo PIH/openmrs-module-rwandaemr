@@ -141,7 +141,7 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 
 		context.registerWidget(caseWidget);
 		context.registerErrorWidget(caseWidget, errorWidget);
-		caseWidget.addOption(new Option("None: not a case of the pathology lab", "", false));
+		caseWidget.addOption(new Option(getMessage("rwandaemr.pathology.case.none"), "", false));
 		for (Map.Entry<String, String> caseLabel : caseLabels.entrySet()) {
 			caseWidget.addOption(new Option(caseLabel.getValue(), caseLabel.getKey(), false));
 		}
@@ -153,7 +153,7 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 	@Override
 	public String generateHtml(FormEntryContext context) {
 		if (FormEntryContext.Mode.VIEW == context.getMode()) {
-			String label = linkedCase == null ? "None: not a case of the pathology lab" : getLabel(linkedCase);
+			String label = linkedCase == null ? getMessage("rwandaemr.pathology.case.none") : getLabel(linkedCase);
 			return "<span class=\"value\">" + StringEscapeUtils.escapeHtml4(label) + "</span>";
 		}
 		String fieldName = context.getFieldName(caseWidget);
@@ -166,12 +166,10 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 		String script = "<script type=\"application/json\" id=\"pathology-case-config\">" + toJson(config) + "</script>" +
 				"<script type=\"text/javascript\" src=\"/" + WebConstants.WEBAPP_NAME +
 				"/ms/uiframework/resource/rwandaemr/scripts/pathology/pathologyCase.js\"></script>";
-		String help = "<div class=\"pathology-case-help\" style=\"font-size: 0.9em; color: #607d8b;\">Saving the report moves " +
-				"the case: gross description &rarr; Grossed, blocks and slides &rarr; Processed, additional stains &rarr; " +
-				"Additional stains, Send for pathologist review &rarr; Sent for review. A pathologist then signs the case out " +
-				"from the pathology queue.</div>";
+		String help = "<div class=\"pathology-case-help\" style=\"font-size: 0.9em; color: #607d8b;\">" +
+				getMessage("rwandaemr.pathology.case.help") + "</div>";
 		String lockedWarning = locked ? "<div class=\"pathology-case-locked\" style=\"color: #9f1d1d; font-weight: bold;\">" +
-				"This report is signed out. Only a pathologist can change it.</div>" : "";
+				getMessage("rwandaemr.pathology.case.locked") + "</div>" : "";
 		return lockedWarning + caseWidget.generateHtml(context) + errorWidget.generateHtml(context) + help + script;
 	}
 
@@ -179,7 +177,7 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 	public Collection<FormSubmissionError> validateSubmission(FormEntryContext context, HttpServletRequest request) {
 		List<FormSubmissionError> errors = new ArrayList<FormSubmissionError>();
 		if (locked) {
-			errors.add(new FormSubmissionError(caseWidget, "This report is signed out. Only a pathologist can change it."));
+			errors.add(new FormSubmissionError(caseWidget, getMessage("rwandaemr.pathology.case.locked")));
 			return errors;
 		}
 		String value = getSubmittedValue(context, request);
@@ -187,11 +185,11 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 			return errors;
 		}
 		if (!caseLabels.containsKey(value)) {
-			errors.add(new FormSubmissionError(caseWidget, "This case is no longer in the lab"));
+			errors.add(new FormSubmissionError(caseWidget, getMessage("rwandaemr.pathology.case.noLongerInLab")));
 		}
 		else if (!Context.hasPrivilege(PathologyConfig.PRIVILEGE_PROCESS_SPECIMENS)
 				&& !Context.hasPrivilege(PathologyConfig.PRIVILEGE_SIGN_OUT)) {
-			errors.add(new FormSubmissionError(caseWidget, "You do not have permission to record the results of the pathology lab"));
+			errors.add(new FormSubmissionError(caseWidget, getMessage("rwandaemr.pathology.case.noPermission")));
 		}
 		return errors;
 	}
@@ -272,6 +270,13 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 		}
 		return StringUtils.defaultString(pathologyCase.getAccessionNumber()) + " - " + StringUtils.join(tests, ", ")
 				+ " (" + pathologyCase.getStatus().getLabel() + ")";
+	}
+
+	/**
+	 * @return the message of the user's locale.  The help and the warning are HTML, so their messages are HTML too.
+	 */
+	private String getMessage(String key) {
+		return Context.getMessageSourceService().getMessage(key);
 	}
 
 	private Set<Concept> getConcepts(Map<String, String> parameters, String attribute) {

@@ -6,7 +6,7 @@
 <html>
 <head>
     <meta charset="UTF-8"/>
-    <title>Pathology report ${ accessionNumber ? ui.encodeHtmlContent(accessionNumber) : "" }</title>
+    <title>${ ui.message("rwandaemr.pathology.print.pageTitle") } ${ accessionNumber ? ui.encodeHtmlContent(accessionNumber) : "" }</title>
     <style>
         @page { size: A4; margin: 14mm 16mm; }
         body { font-family: Georgia, "Times New Roman", serif; color: #111; font-size: 15px; margin: 0; background: #fff; }
@@ -39,14 +39,14 @@
 </head>
 <body>
 <% if (!authorized) { %>
-    <div class="pr-empty">You do not have permission to view this report.</div>
+    <div class="pr-empty">${ ui.message("rwandaemr.pathology.print.notAuthorized") }</div>
 <% } else if (error) { %>
     <div class="pr-empty">${ ui.encodeHtmlContent(error) }</div>
 <% } else { %>
     <div class="pr-toolbar">
-        <button type="button" onclick="window.print()">Print / Save as PDF</button>
-        <button type="button" onclick="window.close()">Close</button>
-        <div class="pr-hint">To download a PDF, choose "Save as PDF" as the printer.</div>
+        <button type="button" onclick="window.print()">${ ui.message("rwandaemr.pathology.print.print") }</button>
+        <button type="button" onclick="window.close()">${ ui.message("rwandaemr.pathology.print.close") }</button>
+        <div class="pr-hint">${ ui.message("rwandaemr.pathology.print.pdfHint") }</div>
     </div>
     <div class="pr-sheet">
         <div class="pr-top">
@@ -59,69 +59,69 @@
             </div>
             <div class="pr-lab">
                 <% if (labPhoneNumber) { %>
-                    <div>Lab phone number: <span class="pr-big">${ ui.encodeHtmlContent(labPhoneNumber) }</span></div>
+                    <div>${ ui.message("rwandaemr.pathology.print.labPhoneNumber") } <span class="pr-big">${ ui.encodeHtmlContent(labPhoneNumber) }</span></div>
                 <% } %>
-                <div>Accession number: <span class="pr-big">${ ui.encodeHtmlContent(accessionNumber ?: "") }</span></div>
+                <div>${ ui.message("rwandaemr.pathology.print.accessionNumber") } <span class="pr-big">${ ui.encodeHtmlContent(accessionNumber ?: "") }</span></div>
             </div>
         </div>
 
-        <h1>Pathology Report</h1>
+        <h1>${ ui.message("rwandaemr.pathology.print.title") }</h1>
 
         <div class="pr-patient">
             <div>
-                <p>Patient Name: ${ ui.encodeHtmlContent(patientName ?: "") }</p>
-                <p>Primary care ID : ${ ui.encodeHtmlContent(patientIdentifier ?: "") }</p>
-                <p>Patient Birthdate: ${ ui.encodeHtmlContent(birthdate ?: "") }</p>
-                <p>Patient Gender: ${ ui.encodeHtmlContent(gender ?: "") }</p>
+                <p>${ ui.message("rwandaemr.pathology.print.patientName") } ${ ui.encodeHtmlContent(patientName ?: "") }</p>
+                <p>${ ui.message("rwandaemr.pathology.print.primaryCareId") } ${ ui.encodeHtmlContent(patientIdentifier ?: "") }</p>
+                <p>${ ui.message("rwandaemr.pathology.print.birthdate") } ${ ui.encodeHtmlContent(birthdate ?: "") }</p>
+                <p>${ ui.message("rwandaemr.pathology.print.gender") } ${ ui.encodeHtmlContent(gender ?: "") }</p>
             </div>
             <div>
-                <p>Surgery Date: ${ ui.encodeHtmlContent(surgeryDate ?: "") }</p>
-                <p style="margin-bottom: 0">Specimen Reception Date:<br/>${ ui.encodeHtmlContent(receptionDate ?: "") }</p>
-                <p>Signout Date: ${ ui.encodeHtmlContent(signoutDate ?: "") }</p>
+                <p>${ ui.message("rwandaemr.pathology.print.surgeryDate") } ${ ui.encodeHtmlContent(surgeryDate ?: "") }</p>
+                <p style="margin-bottom: 0">${ ui.message("rwandaemr.pathology.print.receptionDate") }<br/>${ ui.encodeHtmlContent(receptionDate ?: "") }</p>
+                <p>${ ui.message("rwandaemr.pathology.print.signoutDate") } ${ ui.encodeHtmlContent(signoutDate ?: "") }</p>
             </div>
         </div>
 
-        <div class="pr-line"><span class="pr-label">Sending Physician:</span> ${ ui.encodeHtmlContent(sendingPhysician ?: "") }</div>
-        <div class="pr-line"><span class="pr-label">Sending Facility:</span> ${ ui.encodeHtmlContent(sendingFacility ?: "") }</div>
+        <div class="pr-line"><span class="pr-label">${ ui.message("rwandaemr.pathology.print.sendingPhysician") }</span> ${ ui.encodeHtmlContent(sendingPhysician ?: "") }</div>
+        <div class="pr-line"><span class="pr-label">${ ui.message("rwandaemr.pathology.print.sendingFacility") }</span> ${ ui.encodeHtmlContent(sendingFacility ?: "") }</div>
 
-        <div class="pr-location">Anatomical location:</div>
-        <div class="pr-location-item"><span class="pr-label">i.System:</span> ${ ui.encodeHtmlContent(organSystem ?: "") }</div>
-        <div class="pr-location-item"><span class="pr-label">ii.Organ:</span> ${ ui.encodeHtmlContent(organ ?: "") }</div>
-        <div class="pr-location-item"><span class="pr-label">iii.Detail:</span> <div class="pr-text">${ ui.encodeHtmlContent(specimenDetail ?: "") }</div></div>
+        <div class="pr-location">${ ui.message("rwandaemr.pathology.print.anatomicalLocation") }</div>
+        <div class="pr-location-item"><span class="pr-label">${ ui.message("rwandaemr.pathology.print.system") }</span> ${ ui.encodeHtmlContent(organSystem ?: "") }</div>
+        <div class="pr-location-item"><span class="pr-label">${ ui.message("rwandaemr.pathology.print.organ") }</span> ${ ui.encodeHtmlContent(organ ?: "") }</div>
+        <div class="pr-location-item"><span class="pr-label">${ ui.message("rwandaemr.pathology.print.detail") }</span> <div class="pr-text">${ ui.encodeHtmlContent(specimenDetail ?: "") }</div></div>
 
-        <div class="pr-line" style="margin-top: 16px"><span class="pr-label">Procedure type:</span> ${ ui.encodeHtmlContent(procedure ?: "") }</div>
+        <div class="pr-line" style="margin-top: 16px"><span class="pr-label">${ ui.message("rwandaemr.pathology.print.procedure") }</span> ${ ui.encodeHtmlContent(procedure ?: "") }</div>
 
         <div class="pr-section">
-            <span class="pr-label">Gross Description:</span>
+            <span class="pr-label">${ ui.message("rwandaemr.pathology.print.grossDescription") }</span>
             <div class="pr-text">${ ui.encodeHtmlContent(grossDescription ?: "") }</div>
         </div>
         <% if (additionalStains) { %>
         <div class="pr-section">
-            <span class="pr-label">Additional Stains:</span>
+            <span class="pr-label">${ ui.message("rwandaemr.pathology.print.additionalStains") }</span>
             <div class="pr-text">${ ui.encodeHtmlContent(additionalStains) }</div>
         </div>
         <% } %>
         <div class="pr-section">
-            <span class="pr-label">Microscopic Examination:</span>
+            <span class="pr-label">${ ui.message("rwandaemr.pathology.print.microscopicExamination") }</span>
             <div class="pr-text">${ ui.encodeHtmlContent(microscopicExamination ?: "") }</div>
         </div>
         <div class="pr-section">
-            <span class="pr-label">Conclusion:</span>
+            <span class="pr-label">${ ui.message("rwandaemr.pathology.print.conclusion") }</span>
             <div class="pr-text">${ ui.encodeHtmlContent(conclusion ?: "") }</div>
         </div>
         <div class="pr-section">
-            <span class="pr-label">Comment:</span>
+            <span class="pr-label">${ ui.message("rwandaemr.pathology.print.comment") }</span>
             <div class="pr-text">${ ui.encodeHtmlContent(comment ?: "") }</div>
         </div>
 
         <div class="pr-validated">
-            <span class="pr-label">Validated by pathologist:</span> ${ ui.encodeHtmlContent(pathologist ?: "") }
-            &nbsp;On: ${ ui.encodeHtmlContent(validatedOn ?: "") }
+            <span class="pr-label">${ ui.message("rwandaemr.pathology.print.validatedBy") }</span> ${ ui.encodeHtmlContent(pathologist ?: "") }
+            &nbsp;${ ui.message("rwandaemr.pathology.print.validatedOn") } ${ ui.encodeHtmlContent(validatedOn ?: "") }
         </div>
         <% /* No signature and stamp line: the report is validated in the system by the pathologist named above. Add one
               back when reports can be signed electronically. */ %>
 
-        <div class="pr-footer">Printed ${ printedOn }</div>
+        <div class="pr-footer">${ ui.message("rwandaemr.pathology.print.printed") } ${ printedOn }</div>
     </div>
     <script type="text/javascript">
         window.addEventListener('load', function() { window.print(); });

@@ -6,12 +6,12 @@
 <script type="text/javascript">
     var breadcrumbs = [
         { icon: "icon-home", link: '${ openmrsContextPath }/index.htm' },
-        { label: "Pathology Queue" }
+        { label: '${ ui.encodeJavaScript(ui.encodeHtmlContent(ui.message("rwandaemr.pathology.queue.title"))) }' }
     ];
 </script>
 
 <% if (!authorized) { %>
-    <div class="pq-empty">You do not have permission to view the pathology queue.</div>
+    <div class="pq-empty">${ ui.message("rwandaemr.pathology.queue.notAuthorized") }</div>
 <% } else { %>
 
 <style>
@@ -116,8 +116,8 @@
 <div class="pq-page">
     <div class="pq-header">
         <div>
-            <h3 class="pq-title">Pathology Queue</h3>
-            <p class="pq-subtitle">Pathology requests, where each is in the lab and whether it is paid. Updates every 30 seconds. Click a card to filter, a row for details.</p>
+            <h3 class="pq-title">${ ui.message("rwandaemr.pathology.queue.title") }</h3>
+            <p class="pq-subtitle">${ ui.message("rwandaemr.pathology.queue.subtitle") }</p>
         </div>
         <div class="pq-summary" id="pq-summary"></div>
     </div>
@@ -125,54 +125,54 @@
     <div class="pq-panel">
         <div class="pq-filters">
             <div class="pq-field">
-                <label for="pq-start">Requested from</label>
+                <label for="pq-start">${ ui.message("rwandaemr.pathology.queue.requestedFrom") }</label>
                 <input id="pq-start" type="date" value="${ ui.encodeHtmlAttribute(queueRequest.startDate) }"/>
             </div>
             <div class="pq-field">
-                <label for="pq-end">To</label>
+                <label for="pq-end">${ ui.message("rwandaemr.pathology.queue.to") }</label>
                 <input id="pq-end" type="date" value="${ ui.encodeHtmlAttribute(queueRequest.endDate) }"/>
             </div>
             <div class="pq-field">
-                <label for="pq-status">Sample status</label>
+                <label for="pq-status">${ ui.message("rwandaemr.pathology.queue.sampleStatus") }</label>
                 <select id="pq-status">
-                    <option value="">All</option>
+                    <option value="">${ ui.message("rwandaemr.pathology.queue.all") }</option>
                     <% statuses.each { s -> %>
                         <option value="${ s.name() }" ${ queueRequest.status == s.name() ? 'selected="selected"' : '' }>${ s.label }</option>
                     <% } %>
-                    <option value="CANCELLED" ${ queueRequest.status == 'CANCELLED' ? 'selected="selected"' : '' }>Cancelled</option>
+                    <option value="CANCELLED" ${ queueRequest.status == 'CANCELLED' ? 'selected="selected"' : '' }>${ ui.message("rwandaemr.pathology.queue.cancelled") }</option>
                 </select>
             </div>
             <div class="pq-field">
-                <label for="pq-payment">Payment status</label>
+                <label for="pq-payment">${ ui.message("rwandaemr.pathology.queue.paymentStatus") }</label>
                 <select id="pq-payment">
-                    <option value="">All</option>
+                    <option value="">${ ui.message("rwandaemr.pathology.queue.all") }</option>
                     <% paymentStatuses.each { s -> %>
                         <option value="${ s.name() }" ${ queueRequest.paymentStatus == s.name() ? 'selected="selected"' : '' }>${ s.label }</option>
                     <% } %>
                 </select>
             </div>
             <div class="pq-field">
-                <label for="pq-test">Order type</label>
+                <label for="pq-test">${ ui.message("rwandaemr.pathology.queue.orderType") }</label>
                 <select id="pq-test">
-                    <option value="">All</option>
+                    <option value="">${ ui.message("rwandaemr.pathology.queue.all") }</option>
                     <% tests.each { t -> %>
                         <option value="${ ui.encodeHtmlAttribute(t) }" ${ queueRequest.test == t ? 'selected="selected"' : '' }>${ ui.encodeHtmlContent(t) }</option>
                     <% } %>
                 </select>
             </div>
             <div class="pq-field">
-                <label for="pq-query">Accession number, patient ID, name or hospital</label>
+                <label for="pq-query">${ ui.message("rwandaemr.pathology.queue.search") }</label>
                 <input id="pq-query" type="text" value="${ ui.encodeHtmlAttribute(queueRequest.query) }"/>
             </div>
         </div>
         <div class="pq-toolbar">
-            <button type="button" id="pq-refresh">Refresh</button>
-            <label title="Cases can stay in the lab for weeks: show those still in the lab even if they were requested before these dates">
-                <input type="checkbox" id="pq-in-lab" ${ queueRequest.includeCasesInLab ? 'checked="checked"' : '' }/> Include earlier cases still in the lab
+            <button type="button" id="pq-refresh">${ ui.message("rwandaemr.pathology.queue.refresh") }</button>
+            <label title="${ ui.encodeHtmlAttribute(ui.message("rwandaemr.pathology.queue.includeInLab.help")) }">
+                <input type="checkbox" id="pq-in-lab" ${ queueRequest.includeCasesInLab ? 'checked="checked"' : '' }/> ${ ui.message("rwandaemr.pathology.queue.includeInLab") }
             </label>
-            <button type="button" id="pq-reset" title="Show today's requests and the cases still in the lab, and clear filters and sort">Reset view</button>
+            <button type="button" id="pq-reset" title="${ ui.encodeHtmlAttribute(ui.message("rwandaemr.pathology.queue.reset.help")) }">${ ui.message("rwandaemr.pathology.queue.reset") }</button>
             <span class="pq-spacer"></span>
-            <a class="button" id="pq-export" href="#">Export to Excel</a>
+            <a class="button" id="pq-export" href="#">${ ui.message("rwandaemr.pathology.queue.export") }</a>
         </div>
     </div>
 
@@ -185,17 +185,17 @@
         <table class="pq-table">
             <thead>
                 <tr>
-                    <th>No</th>
-                    <th class="pq-sortable" data-sort="accessionNumber">Accession<span class="pq-arrow">&#8597;</span></th>
-                    <th class="pq-sortable" data-sort="patientIdentifier">Patient ID<span class="pq-arrow">&#8597;</span></th>
-                    <th class="pq-sortable" data-sort="patientName">Names<span class="pq-arrow">&#8597;</span></th>
-                    <th class="pq-sortable" data-sort="age" data-type="number">Age/Sex<span class="pq-arrow">&#8597;</span></th>
-                    <th class="pq-sortable" data-sort="hospitalOfOrigin">Hospital of origin<span class="pq-arrow">&#8597;</span></th>
-                    <th class="pq-sortable" data-sort="testsText">Order type<span class="pq-arrow">&#8597;</span></th>
-                    <th class="pq-sortable" data-sort="timeRequested" data-type="number">Requested<span class="pq-arrow">&#8597;</span></th>
-                    <th class="pq-sortable" data-sort="paymentStatusLabel">Payment<span class="pq-arrow">&#8597;</span></th>
-                    <th class="pq-sortable" data-sort="statusRank" data-type="number">Sample status<span class="pq-arrow">&#8597;</span></th>
-                    <th>Next step</th>
+                    <th>${ ui.message("rwandaemr.pathology.queue.column.no") }</th>
+                    <th class="pq-sortable" data-sort="accessionNumber">${ ui.message("rwandaemr.pathology.queue.column.accession") }<span class="pq-arrow">&#8597;</span></th>
+                    <th class="pq-sortable" data-sort="patientIdentifier">${ ui.message("rwandaemr.pathology.queue.column.patientId") }<span class="pq-arrow">&#8597;</span></th>
+                    <th class="pq-sortable" data-sort="patientName">${ ui.message("rwandaemr.pathology.queue.column.names") }<span class="pq-arrow">&#8597;</span></th>
+                    <th class="pq-sortable" data-sort="age" data-type="number">${ ui.message("rwandaemr.pathology.queue.column.ageSex") }<span class="pq-arrow">&#8597;</span></th>
+                    <th class="pq-sortable" data-sort="hospitalOfOrigin">${ ui.message("rwandaemr.pathology.queue.hospitalOfOrigin") }<span class="pq-arrow">&#8597;</span></th>
+                    <th class="pq-sortable" data-sort="testsText">${ ui.message("rwandaemr.pathology.queue.orderType") }<span class="pq-arrow">&#8597;</span></th>
+                    <th class="pq-sortable" data-sort="timeRequested" data-type="number">${ ui.message("rwandaemr.pathology.queue.requested") }<span class="pq-arrow">&#8597;</span></th>
+                    <th class="pq-sortable" data-sort="paymentStatusLabel">${ ui.message("rwandaemr.pathology.queue.payment") }<span class="pq-arrow">&#8597;</span></th>
+                    <th class="pq-sortable" data-sort="statusRank" data-type="number">${ ui.message("rwandaemr.pathology.queue.sampleStatus") }<span class="pq-arrow">&#8597;</span></th>
+                    <th>${ ui.message("rwandaemr.pathology.queue.nextStep") }</th>
                 </tr>
             </thead>
             <tbody id="pq-body"></tbody>
@@ -207,13 +207,72 @@
 <aside class="pq-drawer" id="pq-drawer" aria-hidden="true">
     <div class="pq-drawer-head">
         <div id="pq-drawer-title"></div>
-        <button type="button" class="pq-drawer-close" id="pq-drawer-close" aria-label="Close">&times;</button>
+        <button type="button" class="pq-drawer-close" id="pq-drawer-close" aria-label="${ ui.encodeHtmlAttribute(ui.message("rwandaemr.pathology.queue.close")) }">&times;</button>
     </div>
     <div class="pq-drawer-body" id="pq-drawer-body"></div>
 </aside>
 
 <script type="text/javascript">
     (function() {
+        // The messages of the page, as text: escape them to put them in HTML
+        var MSG = {
+            requests: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.card.requests")) }',
+            requestsHelp: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.card.requests.help")) }',
+            urgentCard: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.card.urgent")) }',
+            ordered: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.card.ordered")) }',
+            inLab: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.card.inLab")) }',
+            notPaid: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.card.notPaid")) }',
+            rejected: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.card.rejected")) }',
+            signedOut: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.card.signedOut")) }',
+            showOnly: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.card.showOnly")) }',
+            reject: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.reject")) }',
+            viewResults: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.viewResults")) }',
+            editResults: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.editResults")) }',
+            enterResults: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.enterResults")) }',
+            printReport: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.printReport")) }',
+            noMatch: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.noMatch")) }',
+            urgent: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.urgent")) }',
+            requested: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.requested")) }',
+            status: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.status")) }',
+            rejectedReason: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.rejectedReason")) }',
+            nextStep: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.nextStep")) }',
+            paymentStatusLabel: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.paymentStatusLabel")) }',
+            canStillReceive: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.canStillReceive")) }',
+            statusChangesHelp: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.statusChangesHelp")) }',
+            rejectReason: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.rejectReason")) }',
+            rejectReasonPlaceholder: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.rejectReason.placeholder")) }',
+            rejectSpecimen: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.rejectSpecimen")) }',
+            cancel: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.cancel")) }',
+            testsOrdered: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.testsOrdered")) }',
+            testOrdered: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.testOrdered")) }',
+            additionalInformation: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.additionalInformation")) }',
+            specimensObtained: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.specimensObtained")) }',
+            otherTestsRequested: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.otherTestsRequested")) }',
+            hospitalOfOrigin: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.hospitalOfOrigin")) }',
+            notRecorded: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.notRecorded")) }',
+            progress: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.progress")) }',
+            viewRequestForm: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.viewRequestForm")) }',
+            patientDashboard: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.patientDashboard")) }',
+            confirmReceiveUnpaid: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.confirmReceiveUnpaid")) }',
+            confirmSignOut: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.confirmSignOut")) }',
+            saving: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.saving")) }',
+            statusChanged: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.statusChanged")) }',
+            statusChangedReceived: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.statusChangedReceived")) }',
+            saveError: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.saveError")) }',
+            saveErrorAuth: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.saveErrorAuth")) }',
+            loadError: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.loadError")) }',
+            loadErrorAuth: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.loadErrorAuth")) }',
+            lastUpdated: '${ ui.encodeJavaScript(ui.message("rwandaemr.pathology.queue.lastUpdated")) }'
+        };
+        // Fills the {0}, {1}... of a message, and turns its '' into ', as the server does for a message with values
+        var fmt = function(message) {
+            var args = arguments;
+            return message.replace(/''/g, "'").replace(/[{]([0-9]+)[}]/g, function(match, i) {
+                var value = args[Number(i) + 1];
+                return value === undefined ? match : String(value);
+            });
+        };
+
         var REFRESH_MS = 30000;
         var STORAGE_KEY = 'rwandaemr.pathologyQueue.view';
         var dataUrl = '${ openmrsContextPath }/ws/rest/v1/rwandaemr/pathologyqueue';
@@ -339,18 +398,18 @@
         var renderSummary = function(filtered) {
             var count = function(name) { return filtered.filter(QUICK_FILTERS[name]).length; };
             var cards = [
-                { id: '', label: 'Requests', value: filtered.length, cls: '', title: 'Pathology requests. Click to show all.' },
-                { id: 'URGENT', label: 'Urgent', value: count('URGENT'), cls: 'pq-card-urgent' },
-                { id: 'ORDERED', label: 'Awaiting specimen', value: count('ORDERED'), cls: '' },
-                { id: 'IN_LAB', label: 'In the lab', value: count('IN_LAB'), cls: 'pq-card-lab' },
-                { id: 'NOT_PAID', label: 'Not paid', value: count('NOT_PAID'), cls: 'pq-card-unpaid' },
-                { id: 'REJECTED', label: 'Rejected', value: count('REJECTED'), cls: 'pq-card-rejected' },
-                { id: 'SIGNED_OUT', label: 'Signed out', value: count('SIGNED_OUT'), cls: '' }
+                { id: '', label: MSG.requests, value: filtered.length, cls: '', title: MSG.requestsHelp },
+                { id: 'URGENT', label: MSG.urgentCard, value: count('URGENT'), cls: 'pq-card-urgent' },
+                { id: 'ORDERED', label: MSG.ordered, value: count('ORDERED'), cls: '' },
+                { id: 'IN_LAB', label: MSG.inLab, value: count('IN_LAB'), cls: 'pq-card-lab' },
+                { id: 'NOT_PAID', label: MSG.notPaid, value: count('NOT_PAID'), cls: 'pq-card-unpaid' },
+                { id: 'REJECTED', label: MSG.rejected, value: count('REJECTED'), cls: 'pq-card-rejected' },
+                { id: 'SIGNED_OUT', label: MSG.signedOut, value: count('SIGNED_OUT'), cls: '' }
             ];
             jq('#pq-summary').html(cards.map(function(c) {
                 var active = (state.quickFilter || '') === c.id;
                 return '<div class="pq-card ' + c.cls + (active ? ' pq-active' : '') + '" data-quick="' + c.id + '" title="' +
-                    (c.title || 'Show only: ' + c.label) + '"><span>' + c.label + '</span><strong>' + c.value + '</strong></div>';
+                    escapeHtml(c.title || fmt(MSG.showOnly, c.label)) + '"><span>' + escapeHtml(c.label) + '</span><strong>' + c.value + '</strong></div>';
             }).join(''));
         };
 
@@ -366,7 +425,7 @@
             return (r.actions || []).map(function(a) {
                 var reject = a.status === 'REJECTED';
                 return '<button type="button" class="pq-action' + (reject ? ' pq-action-reject' : '') + '" data-key="' + r.key +
-                    '" data-status="' + escapeHtml(a.status) + '">' + (reject ? 'Reject&hellip;' : escapeHtml(a.label)) + '</button>';
+                    '" data-status="' + escapeHtml(a.status) + '">' + (reject ? escapeHtml(MSG.reject) + '&hellip;' : escapeHtml(a.label)) + '</button>';
             }).join('');
         };
 
@@ -378,7 +437,7 @@
             var returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
             if (r.reportLocked) {
                 return '<a class="pq-action" href="' + escapeHtml(requestFormUrl + '?patientId=' + encodeURIComponent(r.patientUuid) +
-                    '&encounter=' + encodeURIComponent(r.reportEncounterUuid) + '&returnUrl=' + returnUrl) + '">View results</a>';
+                    '&encounter=' + encodeURIComponent(r.reportEncounterUuid) + '&returnUrl=' + returnUrl) + '">' + escapeHtml(MSG.viewResults) + '</a>';
             }
             var url = r.reportEncounterUuid ?
                 editReportUrl + '?patientId=' + encodeURIComponent(r.patientUuid) + '&encounterId=' + encodeURIComponent(r.reportEncounterUuid) +
@@ -386,14 +445,14 @@
                 enterReportUrl + '?patientId=' + encodeURIComponent(r.patientUuid) + '&formUuid=' + encodeURIComponent(reportForm) +
                     '&pathologyRequestId=' + encodeURIComponent(r.encounterId) + '&uuid=' + encodeURIComponent(r.encounterUuid) +
                     '&returnUrl=' + returnUrl;
-            return '<a class="pq-action" href="' + escapeHtml(url) + '">' + (r.reportEncounterUuid ? 'Edit results' : 'Enter results') + '</a>';
+            return '<a class="pq-action" href="' + escapeHtml(url) + '">' + escapeHtml(r.reportEncounterUuid ? MSG.editResults : MSG.enterResults) + '</a>';
         };
 
         // The final report, printed or saved as a PDF for the patient to take to their doctor
         var printLink = function(r) {
             if (r.status !== 'SIGNED_OUT' || !r.reportEncounterUuid) { return ''; }
             return '<a class="pq-action" target="_blank" rel="noopener" href="' +
-                escapeHtml(printReportUrl + '?request=' + encodeURIComponent(r.encounterUuid)) + '">Print report</a>';
+                escapeHtml(printReportUrl + '?request=' + encodeURIComponent(r.encounterUuid)) + '">' + escapeHtml(MSG.printReport) + '</a>';
         };
 
         var render = function(newKeys) {
@@ -409,7 +468,7 @@
                 .find('.pq-arrow').html(state.sortAscending ? '&#9650;' : '&#9660;');
 
             if (visible.length === 0) {
-                jq('#pq-body').html('<tr><td colspan="11" class="pq-muted">No pathology requests match these filters.</td></tr>');
+                jq('#pq-body').html('<tr><td colspan="11" class="pq-muted">' + escapeHtml(MSG.noMatch) + '</td></tr>');
                 return;
             }
             var html = visible.map(function(r, i) {
@@ -425,7 +484,7 @@
                     '<td><a href="' + dashboardUrl + '?patientId=' + escapeHtml(r.patientUuid) + '">' + escapeHtml(r.patientName) + '</a></td>' +
                     '<td class="pq-nowrap">' + escapeHtml(r.age === null || r.age === undefined ? '' : r.age) + ' ' + escapeHtml(r.sex) + '</td>' +
                     '<td>' + escapeHtml(r.hospitalOfOrigin) + '</td>' +
-                    '<td>' + (r.urgent ? '<span class="pq-chip pq-urgent">URGENT</span>' : '') + (r.tests || []).map(escapeHtml).join('<br/>') + '</td>' +
+                    '<td>' + (r.urgent ? '<span class="pq-chip pq-urgent">' + escapeHtml(MSG.urgent) + '</span>' : '') + (r.tests || []).map(escapeHtml).join('<br/>') + '</td>' +
                     '<td><span class="pq-nowrap">' + formatTime(r.timeRequested) + '</span><div class="pq-muted">' + escapeHtml(r.requestingPhysician) + '</div></td>' +
                     '<td>' + paymentChip(r) + (r.timeOfPayment ? '<div class="pq-muted pq-nowrap">' + formatTime(r.timeOfPayment) + '</div>' : '') + '</td>' +
                     '<td>' + statusChip(r) + (r.statusChangedAt ? '<div class="pq-muted pq-nowrap">' + formatTime(r.statusChangedAt) + '</div>' : '') + '</td>' +
@@ -452,7 +511,7 @@
                 return '<li>' + escapeHtml(t) + ' <span class="pq-muted">' + escapeHtml((r.orderNumbers || [])[i]) + '</span></li>';
             }).join('');
             var specimens = (r.specimens || []).map(function(s) { return '<li>' + escapeHtml(s) + '</li>'; }).join('');
-            var timeline = '<li><strong>Requested</strong><div class="pq-when">' + formatTime(r.timeRequested) +
+            var timeline = '<li><strong>' + escapeHtml(MSG.requested) + '</strong><div class="pq-when">' + formatTime(r.timeRequested) +
                 (r.requestingPhysician ? ' &middot; ' + escapeHtml(r.requestingPhysician) : '') + '</div></li>' +
                 (r.history || []).map(function(h) {
                     return '<li class="' + (h.status === 'REJECTED' ? 'pq-warn' : '') + '"><strong>' + escapeHtml(h.statusLabel) + '</strong>' +
@@ -463,28 +522,28 @@
             var canReject = (r.actions || []).some(function(a) { return a.status === 'REJECTED'; });
             var requestFormLink = requestFormUrl + '?patientId=' + encodeURIComponent(r.patientUuid) + '&encounter=' + encodeURIComponent(r.encounterUuid);
             jq('#pq-drawer-body').html(
-                '<div class="pq-section"><h5>Status</h5>' + (r.urgent ? '<span class="pq-chip pq-urgent">URGENT</span>' : '') +
+                '<div class="pq-section"><h5>' + escapeHtml(MSG.status) + '</h5>' + (r.urgent ? '<span class="pq-chip pq-urgent">' + escapeHtml(MSG.urgent) + '</span>' : '') +
                     statusChip(r) + ' ' + paymentChip(r) +
-                    (r.rejectionReason ? '<p class="pq-error" style="margin-top:6px">Rejected: ' + escapeHtml(r.rejectionReason) + '</p>' : '') + '</div>' +
-                ((r.actions || []).length || r.mayEnterReport ? '<div class="pq-section"><h5>Next step</h5>' +
-                    (unpaid ? '<div class="pq-warning">Payment status: <strong>' + escapeHtml(r.paymentStatusLabel) + '</strong>. ' +
-                        'The specimen can still be received.</div>' : '') +
+                    (r.rejectionReason ? '<p class="pq-error" style="margin-top:6px">' + escapeHtml(fmt(MSG.rejectedReason, r.rejectionReason)) + '</p>' : '') + '</div>' +
+                ((r.actions || []).length || r.mayEnterReport ? '<div class="pq-section"><h5>' + escapeHtml(MSG.nextStep) + '</h5>' +
+                    (unpaid ? '<div class="pq-warning">' + escapeHtml(MSG.paymentStatusLabel) + ' <strong>' + escapeHtml(r.paymentStatusLabel) + '</strong>. ' +
+                        escapeHtml(MSG.canStillReceive) + '</div>' : '') +
                     actionButtons(r) + reportLink(r) + printLink(r) +
-                    (r.mayEnterReport && r.status !== 'SIGNED_OUT' ? '<div class="pq-muted" style="margin-top:4px">The status changes as results are saved on the report: ' +
-                        'gross description, blocks and slides, additional stains, then Send for pathologist review. A pathologist signs the case out here once its report is saved.</div>' : '') +
-                    (canReject ? '<div class="pq-reject-form" id="pq-reject-form"><label for="pq-reject-reason">Reason for rejecting the specimen</label>' +
-                        '<textarea id="pq-reject-reason" maxlength="255" placeholder="For example: specimen not labelled, wrong fixative"></textarea>' +
-                        '<button type="button" class="pq-action pq-action-reject" id="pq-reject-confirm" data-key="' + r.key + '">Reject specimen</button> ' +
-                        '<button type="button" class="pq-action" id="pq-reject-cancel">Cancel</button></div>' : '') +
+                    (r.mayEnterReport && r.status !== 'SIGNED_OUT' ? '<div class="pq-muted" style="margin-top:4px">' +
+                        escapeHtml(MSG.statusChangesHelp) + '</div>' : '') +
+                    (canReject ? '<div class="pq-reject-form" id="pq-reject-form"><label for="pq-reject-reason">' + escapeHtml(MSG.rejectReason) + '</label>' +
+                        '<textarea id="pq-reject-reason" maxlength="255" placeholder="' + escapeHtml(MSG.rejectReasonPlaceholder) + '"></textarea>' +
+                        '<button type="button" class="pq-action pq-action-reject" id="pq-reject-confirm" data-key="' + r.key + '">' + escapeHtml(MSG.rejectSpecimen) + '</button> ' +
+                        '<button type="button" class="pq-action" id="pq-reject-cancel">' + escapeHtml(MSG.cancel) + '</button></div>' : '') +
                     '</div>' : '') +
-                '<div class="pq-section"><h5>' + ((r.tests || []).length > 1 ? 'Tests ordered' : 'Test ordered') + '</h5><ul class="pq-list">' + tests + '</ul></div>' +
-                (r.additionalInformation ? '<div class="pq-section"><h5>Additional information</h5><p>' + escapeHtml(r.additionalInformation) + '</p></div>' : '') +
-                (specimens ? '<div class="pq-section"><h5>Specimens obtained</h5><ul class="pq-list">' + specimens + '</ul></div>' : '') +
-                (r.otherTestsRequested ? '<div class="pq-section"><h5>Other tests requested</h5><p>' + escapeHtml(r.otherTestsRequested) + '</p></div>' : '') +
-                '<div class="pq-section"><h5>Hospital of origin</h5><p>' + (escapeHtml(r.hospitalOfOrigin) || '<span class="pq-muted">Not recorded</span>') + '</p></div>' +
-                '<div class="pq-section"><h5>Progress</h5><ul class="pq-timeline">' + timeline + '</ul></div>' +
-                '<div class="pq-section"><a href="' + escapeHtml(requestFormLink) + '">View the request form &rarr;</a><br/>' +
-                    '<a href="' + dashboardUrl + '?patientId=' + escapeHtml(r.patientUuid) + '">Patient dashboard &rarr;</a></div>');
+                '<div class="pq-section"><h5>' + escapeHtml((r.tests || []).length > 1 ? MSG.testsOrdered : MSG.testOrdered) + '</h5><ul class="pq-list">' + tests + '</ul></div>' +
+                (r.additionalInformation ? '<div class="pq-section"><h5>' + escapeHtml(MSG.additionalInformation) + '</h5><p>' + escapeHtml(r.additionalInformation) + '</p></div>' : '') +
+                (specimens ? '<div class="pq-section"><h5>' + escapeHtml(MSG.specimensObtained) + '</h5><ul class="pq-list">' + specimens + '</ul></div>' : '') +
+                (r.otherTestsRequested ? '<div class="pq-section"><h5>' + escapeHtml(MSG.otherTestsRequested) + '</h5><p>' + escapeHtml(r.otherTestsRequested) + '</p></div>' : '') +
+                '<div class="pq-section"><h5>' + escapeHtml(MSG.hospitalOfOrigin) + '</h5><p>' + (escapeHtml(r.hospitalOfOrigin) || '<span class="pq-muted">' + escapeHtml(MSG.notRecorded) + '</span>') + '</p></div>' +
+                '<div class="pq-section"><h5>' + escapeHtml(MSG.progress) + '</h5><ul class="pq-timeline">' + timeline + '</ul></div>' +
+                '<div class="pq-section"><a href="' + escapeHtml(requestFormLink) + '">' + escapeHtml(MSG.viewRequestForm) + ' &rarr;</a><br/>' +
+                    '<a href="' + dashboardUrl + '?patientId=' + escapeHtml(r.patientUuid) + '">' + escapeHtml(MSG.patientDashboard) + ' &rarr;</a></div>');
         };
 
         var openDrawer = function(key) {
@@ -506,12 +565,11 @@
             // An unpaid specimen is received anyway, after a warning
             // No line breaks in the message: the page template would turn an escaped line break into a real one, which
             // breaks the script
-            if (status === 'RECEIVED' && r.paymentStatus !== 'PAID' && !window.confirm('Payment status: ' + r.paymentStatusLabel +
-                    '. Receive the specimen of ' + r.patientName + ' anyway?')) {
+            if (status === 'RECEIVED' && r.paymentStatus !== 'PAID' && !window.confirm(fmt(MSG.confirmReceiveUnpaid, r.paymentStatusLabel, r.patientName))) {
                 return;
             }
             var label = button.html();
-            button.prop('disabled', true).text('Saving...');
+            button.prop('disabled', true).text(MSG.saving);
             jq.ajax({
                 type: 'POST',
                 url: statusUrl,
@@ -523,14 +581,15 @@
                     button.prop('disabled', false).html(label);
                 }
                 else {
-                    var message = r.patientName + ': ' + result.statusLabel +
-                        (status === 'RECEIVED' ? ' as ' + result.accessionNumber : '');
+                    var message = status === 'RECEIVED' ?
+                        fmt(MSG.statusChangedReceived, r.patientName, result.statusLabel, result.accessionNumber) :
+                        fmt(MSG.statusChanged, r.patientName, result.statusLabel);
                     if (jq().toastmessage) { jq().toastmessage('showSuccessToast', message); }
                     load(false);
                 }
             }).fail(function(xhr) {
-                jq('#pq-message').html('<span class="pq-error">Unable to save (HTTP ' + xhr.status + ')' +
-                    (xhr.status == 401 || xhr.status == 403 ? ': your session may have expired or you lack permission' : '') + '</span>');
+                jq('#pq-message').html('<span class="pq-error">' +
+                    escapeHtml(fmt(xhr.status == 401 || xhr.status == 403 ? MSG.saveErrorAuth : MSG.saveError, xhr.status)) + '</span>');
                 button.prop('disabled', false).html(label);
             });
         };
@@ -558,10 +617,10 @@
                 });
                 knownKeys = currentKeys;
                 render(newKeys);
-                jq('#pq-updated').text('Last updated ' + formatTime(result.generatedAt || Date.now()));
+                jq('#pq-updated').text(fmt(MSG.lastUpdated, formatTime(result.generatedAt || Date.now())));
             }).fail(function(xhr) {
-                jq('#pq-message').html('<span class="pq-error">Unable to load the pathology queue (HTTP ' + xhr.status + ')' +
-                    (xhr.status == 401 || xhr.status == 403 ? ': your session may have expired' : '') + '</span>');
+                jq('#pq-message').html('<span class="pq-error">' +
+                    escapeHtml(fmt(xhr.status == 401 || xhr.status == 403 ? MSG.loadErrorAuth : MSG.loadError, xhr.status)) + '</span>');
             });
         };
 
@@ -606,8 +665,7 @@
                     jq('#pq-reject-reason').focus();
                     return;
                 }
-                if (button.data('status') === 'SIGNED_OUT' && !confirm('Sign out this case? Its report becomes final, ' +
-                        'clinicians can see it, and only a pathologist can change it.')) {
+                if (button.data('status') === 'SIGNED_OUT' && !confirm(MSG.confirmSignOut)) {
                     return;
                 }
                 changeStatus(button, key, button.data('status'));
