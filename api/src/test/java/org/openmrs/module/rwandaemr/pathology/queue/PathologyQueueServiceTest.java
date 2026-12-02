@@ -28,6 +28,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -56,6 +57,8 @@ public class PathologyQueueServiceTest {
 	private Encounter encounter;
 	private Date orderTime;
 
+	private Concept surgeryDateQuestion;
+
 	@BeforeEach
 	public void setUp() {
 		userService = mock(UserService.class);
@@ -74,6 +77,22 @@ public class PathologyQueueServiceTest {
 		when(pathologyConfig.getSpecimen()).thenReturn(specimen);
 		when(pathologyConfig.getSpecimenNonCoded()).thenReturn(specimenNonCoded);
 		when(pathologyConfig.getOtherTestsRequested()).thenReturn(otherTests);
+		surgeryDateQuestion = concept(40, "Date of surgery");
+		when(pathologyConfig.getSurgeryDate()).thenReturn(surgeryDateQuestion);
+		// As configured for Butaro, in the order of the request form
+		Map<String, String> clinicalQuestions = new LinkedHashMap<String, String>();
+		clinicalQuestions.put("226ed7ad-b776-4b99-966d-fd818d3302c2", "Diagnosis");
+		clinicalQuestions.put("bb42692c-7721-42fd-8d6d-6583585c2ce1", "Physical exam findings");
+		clinicalQuestions.put("5523d50e-9532-440e-bff0-5697cf61e5fc", "Labs");
+		clinicalQuestions.put("3866b7eb-4d99-4bc0-a817-f7a644d444f2", "Radiology");
+		clinicalQuestions.put("9e74aa34-fc7e-4705-85d2-875818d2395d", "Operative findings");
+		when(pathologyConfig.getClinicalInformationQuestions()).thenReturn(clinicalQuestions);
+		Map<String, String> specimenLetters = new HashMap<String, String>();
+		specimenLetters.put("a967b0ce-1f05-473e-9d6e-c38308b23e25", "A");
+		specimenLetters.put("ec714e68-d257-4319-aae7-76ae2ceb1f2c", "B");
+		specimenLetters.put("1ce6c679-c895-4007-815a-b778e462f526", "C");
+		specimenLetters.put("057c58a8-2623-4374-a288-c0d62d5b4318", "D");
+		when(pathologyConfig.getSpecimenGroupLetters()).thenReturn(specimenLetters);
 		biopsy = concept(10, "Examination of a biopsy");
 		boneMarrow = concept(11, "Bone marrow aspirate and/or biopsy");
 
@@ -236,8 +255,7 @@ public class PathologyQueueServiceTest {
 	@Test
 	public void shouldGiveTheDateOfSurgeryAndTheClinicalHistoryOfTheRequestForm() throws Exception {
 		Date surgery = new Date(1761955200000L);
-		Obs surgeryDate = obs(concept(40, "Date of surgery"), null, null);
-		surgeryDate.getConcept().setUuid(PathologyConfig.SURGERY_DATE_UUID);
+		Obs surgeryDate = obs(surgeryDateQuestion, null, null);
 		surgeryDate.setValueDatetime(surgery);
 		encounter.addObs(surgeryDate);
 		Concept radiology = concept(41, "Radiology");

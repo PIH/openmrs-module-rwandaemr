@@ -10,6 +10,7 @@ import org.openmrs.Patient;
 import org.openmrs.TestOrder;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.htmlformentry.FormEntryContext;
+import org.openmrs.web.WebConstants;
 import org.openmrs.module.htmlformentry.FormEntrySession;
 import org.openmrs.module.htmlformentry.FormSubmissionError;
 import org.openmrs.module.htmlformentry.HtmlFormEntryUtil;
@@ -156,34 +157,15 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 			return "<span class=\"value\">" + StringEscapeUtils.escapeHtml4(label) + "</span>";
 		}
 		String fieldName = context.getFieldName(caseWidget);
-		// Chooses the case the report was opened for from the queue, or the only case the patient has in the lab, then
-		// fills the empty questions the request answers.  A question keeps what was typed or saved, but takes the details
-		// of another case chosen in place of the one that filled it.
-		String script = "<script type=\"text/javascript\">jQuery(function() {" +
-				"var select = jQuery('select[name=\"" + fieldName + "\"]');" +
-				"if (!select.val()) {" +
-				"var match = /[?&]" + REQUEST_PARAMETER + "=(\\d+)/.exec(window.location.search);" +
-				"if (match && select.find('option[value=\"' + match[1] + '\"]').length) { select.val(match[1]); }" +
-				"else if (!match && select.find('option').length === 2) { select.val(select.find('option').eq(1).val()); }" +
-				"}" +
-				"var details = " + toJson(requestDetails) + ";" +
-				"var fields = " + toJson(fieldsToFill) + ";" +
-				"var filled = {};" +
-				"var fill = function() {" +
-				"var request = details[select.val()] || {};" +
-				"jQuery.each(fields, function(detail, fieldId) {" +
-				"var property = fieldId + '.value';" +
-				"if (typeof propertyAccessorInfo === 'undefined' || !propertyAccessorInfo[property]) { return; }" +
-				"var current = getValue(property) || '';" +
-				"if (current !== '' && current !== filled[property]) { return; }" +
-				"var value = request[detail] || '';" +
-				"if (value !== current) { setValue(property, value); }" +
-				"filled[property] = value;" +
-				"});" +
-				"};" +
-				"select.change(fill);" +
-				"fill();" +
-				"});</script>";
+		// The behaviour of the tag is in scripts/pathology/pathologyCase.js, which reads these settings
+		Map<String, Object> config = new LinkedHashMap<String, Object>();
+		config.put("fieldName", fieldName);
+		config.put("requestParameter", REQUEST_PARAMETER);
+		config.put("details", requestDetails);
+		config.put("fields", fieldsToFill);
+		String script = "<script type=\"application/json\" id=\"pathology-case-config\">" + toJson(config) + "</script>" +
+				"<script type=\"text/javascript\" src=\"/" + WebConstants.WEBAPP_NAME +
+				"/ms/uiframework/resource/rwandaemr/scripts/pathology/pathologyCase.js\"></script>";
 		String help = "<div class=\"pathology-case-help\" style=\"font-size: 0.9em; color: #607d8b;\">Saving the report moves " +
 				"the case: gross description &rarr; Grossed, blocks and slides &rarr; Processed, additional stains &rarr; " +
 				"Additional stains, Send for pathologist review &rarr; Sent for review. A pathologist then signs the case out " +

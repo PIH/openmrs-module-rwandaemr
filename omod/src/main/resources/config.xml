@@ -295,7 +295,7 @@
 
 	<globalProperty>
 		<property>rwandaemr.pathology.reportLogo</property>
-		<defaultValue>images/butaro-logo.png</defaultValue>
+		<defaultValue></defaultValue>
 		<description>
 			Logo printed at the top of the pathology report: an image of the rwandaemr module (such as images/butaro-logo.png) or the URL of an image. Leave empty to print the name of the facility instead.
 		</description>

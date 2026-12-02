@@ -22,6 +22,7 @@ import java.text.SimpleDateFormat;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 
 /**
@@ -30,21 +31,12 @@ import java.util.Locale;
  */
 public class PathologyReportPrintPageController {
 
-	// Questions of the pathology report (Pathology Report for Pathology System), as in its macros
-	static final String ACCESSION_NUMBER = "0e466f59-8070-45b5-97d1-575ec5cfd85d";
-	static final String SURGERY_DATE = "e0436a5b-dc19-4cb9-ac1b-acc005272c08";
-	static final String RECEPTION_DATE = "3928b7fc-b3ae-40a5-846f-d480120b04f6";
-	static final String SENDING_PHYSICIAN = "0a4a22db-0e82-4669-9aba-086d841505b5";
-	static final String SENDING_FACILITY = "7c4650ee-45d5-435a-b968-511ef127a016";
-	static final String ORGAN_SYSTEM = "b88f9524-6b39-41b3-9b3a-f9a7a4b08fed";
-	static final String ORGAN = "488fe4a2-7903-41da-b21e-fb236a1ee356";
-	static final String SPECIMEN_DETAIL = "e99170a5-f46b-490b-8fbb-bb9eacba3500";
-	static final String PROCEDURE = "66ad3230-59b2-4232-821e-a9ae86819e03";
-	static final String GROSS_DESCRIPTION = "1e97a4d3-1691-4fb7-be78-18e526e82b0b";
-	static final String ADDITIONAL_STAINS = "49635425-9696-4a23-a65e-3f9463025d3e";
-	static final String MICROSCOPIC_EXAMINATION = "5d149510-0767-4da7-82cd-be406b34877d";
-	static final String CONCLUSION = "3cdc5938-26fe-102b-80cb-0017a47871b2";
-	static final String COMMENT = "e85305cf-ad93-4d1a-881e-53faf715fa8f";
+	/**
+	 * What is printed from the report, as named in the pathology.report.printConcepts configuration
+	 */
+	static final String[] PRINTED = { "surgeryDate", "receptionDate", "sendingPhysician", "sendingFacility",
+			"organSystem", "organ", "specimenDetail", "procedure", "grossDescription", "additionalStains",
+			"microscopicExamination", "conclusion", "comment" };
 
 	public void get(PageModel model,
 					@RequestParam(value = "request") String requestRef,
@@ -83,26 +75,17 @@ public class PathologyReportPrintPageController {
 		model.addAttribute("birthdate", format(patient.getBirthdate()));
 		model.addAttribute("gender", patient.getGender());
 
+		Map<String, String> printConcepts = pathologyConfig.getReportPrintConcepts();
 		String accessionNumber = StringUtils.isNotBlank(pathologyCase.getAccessionNumber()) ?
-				pathologyCase.getAccessionNumber() : getValue(report, ACCESSION_NUMBER);
+				pathologyCase.getAccessionNumber() : getValue(report, printConcepts.get("accessionNumber"));
 		model.addAttribute("accessionNumber", accessionNumber);
 		model.addAttribute("labPhoneNumber", pathologyConfig.getLabPhoneNumber());
 		model.addAttribute("logo", pathologyConfig.getReportLogo());
 		model.addAttribute("facility", report.getLocation() == null ? null : report.getLocation().getName());
 
-		model.addAttribute("surgeryDate", getValue(report, SURGERY_DATE));
-		model.addAttribute("receptionDate", getValue(report, RECEPTION_DATE));
-		model.addAttribute("sendingPhysician", getValue(report, SENDING_PHYSICIAN));
-		model.addAttribute("sendingFacility", getValue(report, SENDING_FACILITY));
-		model.addAttribute("organSystem", getValue(report, ORGAN_SYSTEM));
-		model.addAttribute("organ", getValue(report, ORGAN));
-		model.addAttribute("specimenDetail", getValue(report, SPECIMEN_DETAIL));
-		model.addAttribute("procedure", getValue(report, PROCEDURE));
-		model.addAttribute("grossDescription", getValue(report, GROSS_DESCRIPTION));
-		model.addAttribute("additionalStains", getValue(report, ADDITIONAL_STAINS));
-		model.addAttribute("microscopicExamination", getValue(report, MICROSCOPIC_EXAMINATION));
-		model.addAttribute("conclusion", getValue(report, CONCLUSION));
-		model.addAttribute("comment", getValue(report, COMMENT));
+		for (String printed : PRINTED) {
+			model.addAttribute(printed, getValue(report, printConcepts.get(printed)));
+		}
 
 		// The pathologist who last signed the case out, and when
 		PathologyCaseStatusChange signOut = null;
@@ -162,6 +145,9 @@ public class PathologyReportPrintPageController {
 	 * system, and only the system chosen has an answer.
 	 */
 	static String getValue(Encounter report, String conceptUuid) {
+		if (conceptUuid == null) {
+			return null;
+		}
 		for (Obs obs : report.getAllObs(false)) {
 			if (obs.getConcept() == null || !conceptUuid.equals(obs.getConcept().getUuid())) {
 				continue;

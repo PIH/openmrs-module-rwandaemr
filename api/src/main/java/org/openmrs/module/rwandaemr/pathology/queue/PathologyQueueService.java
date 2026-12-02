@@ -287,6 +287,9 @@ public class PathologyQueueService {
 		Concept specimen = pathologyConfig.getSpecimen();
 		Concept specimenNonCoded = pathologyConfig.getSpecimenNonCoded();
 		Concept otherTests = pathologyConfig.getOtherTestsRequested();
+		Concept surgeryDate = pathologyConfig.getSurgeryDate();
+		Map<String, String> clinicalQuestions = pathologyConfig.getClinicalInformationQuestions();
+		Map<String, String> specimenGroupLetters = pathologyConfig.getSpecimenGroupLetters();
 		String facilityName = null;
 		String codedHospital = null;
 		String nonCodedHospital = null;
@@ -295,10 +298,10 @@ public class PathologyQueueService {
 		Map<String, String> clinicalInformation = new LinkedHashMap<String, String>();
 		for (Obs obs : encounter.getObsAtTopLevel(false)) {
 			Concept concept = obs.getConcept();
-			if (PathologyConfig.SURGERY_DATE_UUID.equals(concept.getUuid())) {
+			if (concept.equals(surgeryDate)) {
 				row.setSurgeryDate(obs.getValueDatetime());
 			}
-			else if (PathologyConfig.CLINICAL_INFORMATION_QUESTIONS.containsKey(concept.getUuid())) {
+			else if (clinicalQuestions.containsKey(concept.getUuid())) {
 				String answer = StringUtils.isNotBlank(obs.getValueText()) ? obs.getValueText().trim() :
 						obs.getValueCoded() != null ? getConceptName(obs.getValueCoded()) : null;
 				if (answer != null) {
@@ -322,7 +325,7 @@ public class PathologyQueueService {
 			else if (concept.equals(otherTests) && StringUtils.isNotBlank(obs.getValueText())) {
 				otherTestsRequested.add(obs.getValueText().trim());
 			}
-			else if (PathologyConfig.SPECIMEN_GROUP_LETTERS.containsKey(concept.getUuid())) {
+			else if (specimenGroupLetters.containsKey(concept.getUuid())) {
 				// A specimen is the text given for it, or else the specimen chosen
 				String text = null;
 				String coded = null;
@@ -335,7 +338,7 @@ public class PathologyQueueService {
 					}
 				}
 				if (text != null || coded != null) {
-					String letter = PathologyConfig.SPECIMEN_GROUP_LETTERS.get(concept.getUuid());
+					String letter = specimenGroupLetters.get(concept.getUuid());
 					specimens.put(letter, letter + ": " + (text != null ? text : coded));
 				}
 			}
@@ -346,7 +349,7 @@ public class PathologyQueueService {
 		row.setOtherTestsRequested(otherTestsRequested.isEmpty() ? null : StringUtils.join(otherTestsRequested, "; "));
 		// In the order of the form, one line per question answered
 		List<String> lines = new ArrayList<String>();
-		for (Map.Entry<String, String> question : PathologyConfig.CLINICAL_INFORMATION_QUESTIONS.entrySet()) {
+		for (Map.Entry<String, String> question : clinicalQuestions.entrySet()) {
 			if (clinicalInformation.containsKey(question.getKey())) {
 				lines.add(question.getValue() + ": " + clinicalInformation.get(question.getKey()));
 			}
