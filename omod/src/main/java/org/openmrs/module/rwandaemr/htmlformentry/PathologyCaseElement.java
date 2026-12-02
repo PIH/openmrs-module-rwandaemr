@@ -44,8 +44,10 @@ import java.util.Set;
  * steps the report has results for, given by the questions of each step:
  * <pre>
  * &lt;pathologyCase grossedConcepts="..." processedConcepts="..." additionalStainsConcepts="..."
- *                sentForReviewConcepts="..." signedOutConcepts="..."/&gt;
+ *                sentForReviewConcepts="..."/&gt;
  * </pre>
+ * Saving the report never signs the case out: a pathologist signs it out from the pathology queue.  A signedOutConcepts
+ * attribute is ignored.
  * Each attribute lists concepts by uuid, mapping or id, separated by commas.  A report opened from the pathology queue
  * chooses its case from the pathologyRequestId parameter of the page.  A report of a specimen examined elsewhere is not a
  * case of the lab, and is saved without one.
@@ -79,7 +81,6 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 		STEP_ATTRIBUTES.put("processedConcepts", PathologyStatus.PROCESSED);
 		STEP_ATTRIBUTES.put("additionalStainsConcepts", PathologyStatus.ADDITIONAL_STAINS);
 		STEP_ATTRIBUTES.put("sentForReviewConcepts", PathologyStatus.SENT_FOR_REVIEW);
-		STEP_ATTRIBUTES.put("signedOutConcepts", PathologyStatus.SIGNED_OUT);
 	}
 
 	private final DropdownWidget caseWidget = new DropdownWidget();
@@ -185,8 +186,8 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 				"});</script>";
 		String help = "<div class=\"pathology-case-help\" style=\"font-size: 0.9em; color: #607d8b;\">Saving the report moves " +
 				"the case: gross description &rarr; Grossed, blocks and slides &rarr; Processed, additional stains &rarr; " +
-				"Additional stains, Send for pathologist review &rarr; Sent for review, Pathologist reviewed &rarr; Signed out " +
-				"(pathologists only).</div>";
+				"Additional stains, Send for pathologist review &rarr; Sent for review. A pathologist then signs the case out " +
+				"from the pathology queue.</div>";
 		String lockedWarning = locked ? "<div class=\"pathology-case-locked\" style=\"color: #9f1d1d; font-weight: bold;\">" +
 				"This report is signed out. Only a pathologist can change it.</div>" : "";
 		return lockedWarning + caseWidget.generateHtml(context) + errorWidget.generateHtml(context) + help + script;

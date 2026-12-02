@@ -1,6 +1,10 @@
 package org.openmrs.module.rwandaemr.htmlformentry;
 
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.openmrs.api.APIException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.apache.commons.lang3.StringUtils;
 import org.openmrs.Concept;
 import org.openmrs.Encounter;
 import org.openmrs.Obs;
@@ -17,9 +21,16 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Once HTML Form Entry has saved a pathology report, moves its case to the steps the report has results for
+ * Once HTML Form Entry has saved a pathology report, moves its case to the steps the report has results for.
+ * <p>
+ * HTML Form Entry may have committed the report's encounter already when this runs.  So if the case can't be updated
+ * for a new report (the specimen was rejected, or another report was saved for the case meanwhile), the report just
+ * saved is voided before the error is shown, and saving it again does not leave a second report.  An edited report
+ * stays saved, and the error says that its case was not updated.
  */
 public class PathologyReportSubmissionAction implements CustomFormSubmissionAction {
+
+	private static final Log log = LogFactory.getLog(PathologyReportSubmissionAction.class);
 
 	private final Integer requestEncounterId;
 
@@ -47,7 +58,33 @@ public class PathologyReportSubmissionAction implements CustomFormSubmissionActi
 		if (request == null) {
 			throw new IllegalStateException("Pathology request " + requestEncounterId + " not found");
 		}
-		getPathologyCaseService().recordReport(request, report, getStepsWithResults(report.getAllObs(false)));
+		try {
+			getPathologyCaseService().recordReport(request, report, getStepsWithResults(report.getAllObs(false)));
+		}
+		catch (RuntimeException e) {
+			String reason = StringUtils.defaultIfBlank(e.getMessage(), "the case could not be updated");
+			if (mode == FormEntryContext.Mode.EDIT) {
+				throw new APIException("The report was saved, but its pathology case was not updated: " + reason, e);
+			}
+			voidUnlinkedReport(report, reason);
+			throw new APIException("The pathology report was not saved: " + reason, e);
+		}
+	}
+
+	/**
+	 * Voids the report just saved when its case could not be updated.  Inside a transaction (when HTML Form Entry saves
+	 * the form in one), the error rolls the report back already.
+	 */
+	protected void voidUnlinkedReport(Encounter report, String reason) {
+		if (report.getEncounterId() == null || TransactionSynchronizationManager.isActualTransactionActive()) {
+			return;
+		}
+		try {
+			Context.getEncounterService().voidEncounter(report, StringUtils.abbreviate("Pathology report not saved: " + reason, 255));
+		}
+		catch (RuntimeException e) {
+			log.error("Unable to void pathology report encounter " + report.getEncounterId() + " whose case was not updated", e);
+		}
 	}
 
 	/**

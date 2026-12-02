@@ -27,6 +27,9 @@ public class PathologyOrdersPageController {
 					@SpringBean PathologyQueueService pathologyQueueService) {
 
 		patientDomainWrapper.setPatient(patient);
+		// Clinicians only see a report once a pathologist has signed it out; the lab sees it while it is entered
+		model.addAttribute("canSeeUnsignedReports", Context.hasPrivilege(PathologyConfig.PRIVILEGE_PROCESS_SPECIMENS)
+				|| Context.hasPrivilege(PathologyConfig.PRIVILEGE_SIGN_OUT));
 		model.addAttribute("patient", patientDomainWrapper);
 		model.addAttribute("requestForm", PathologyConfig.REQUEST_FORM_RESOURCE);
 		model.addAttribute("canSeeQueue", Context.hasPrivilege(PathologyConfig.PRIVILEGE_VIEW_QUEUE));

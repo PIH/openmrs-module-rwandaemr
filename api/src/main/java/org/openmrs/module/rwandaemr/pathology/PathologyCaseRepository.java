@@ -1,5 +1,6 @@
 package org.openmrs.module.rwandaemr.pathology;
 
+import org.hibernate.FlushMode;
 import org.hibernate.Session;
 import org.openmrs.api.db.hibernate.DbSessionFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,9 +40,10 @@ public class PathologyCaseRepository {
 	 */
 	@Transactional(readOnly = true)
 	public PathologyCase getCaseByReport(Integer reportEncounterId) {
+		// Read while an encounter or obs is being saved (see PathologyReportLockHandler): nothing is flushed first
 		List<PathologyCase> found = getSession().createQuery("from PathologyCase c where c.voided = false " +
 				"and c.reportEncounter.encounterId = :reportEncounterId", PathologyCase.class)
-				.setParameter("reportEncounterId", reportEncounterId).list();
+				.setParameter("reportEncounterId", reportEncounterId).setHibernateFlushMode(FlushMode.MANUAL).list();
 		return found.isEmpty() ? null : found.get(0);
 	}
 

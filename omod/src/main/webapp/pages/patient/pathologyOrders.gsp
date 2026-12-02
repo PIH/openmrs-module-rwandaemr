@@ -90,7 +90,7 @@ ${ ui.includeFragment("coreapps", "patientHeader", [ patient: patient.patient ])
                     "patientId": patient.patient.uuid,
                     "encounter": request.encounterUuid,
                     "returnUrl": ui.pageLink("rwandaemr", "patient/pathologyOrders", ["patientId": patient.id])]) }">View</a>
-            <% if (request.reportEncounterUuid) { %>
+            <% if (request.reportEncounterUuid && (status == "SIGNED_OUT" || canSeeUnsignedReports)) { %>
                 <br/><a href="${ ui.pageLink("htmlformentryui", "htmlform/viewEncounterWithHtmlForm", [
                     "patientId": patient.patient.uuid,
                     "encounter": request.reportEncounterUuid,

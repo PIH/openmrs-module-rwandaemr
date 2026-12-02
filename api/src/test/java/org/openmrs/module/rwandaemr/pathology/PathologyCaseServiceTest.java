@@ -160,15 +160,13 @@ public class PathologyCaseServiceTest {
 	@Test
 	public void shouldRecordEachStepTheReportHasResultsForWhenSavedOnce() {
 		service.receive(encounter);
-		privileges.add(PathologyConfig.PRIVILEGE_SIGN_OUT);
 
 		PathologyCase pathologyCase = service.recordReport(encounter, report,
-				steps(PathologyStatus.GROSSED, PathologyStatus.PROCESSED, PathologyStatus.SIGNED_OUT));
+				steps(PathologyStatus.GROSSED, PathologyStatus.PROCESSED));
 
-		assertThat(pathologyCase.getStatus(), equalTo(PathologyStatus.SIGNED_OUT));
-		assertThat(biopsy.getFulfillerStatus(), equalTo(Order.FulfillerStatus.COMPLETED));
+		assertThat(pathologyCase.getStatus(), equalTo(PathologyStatus.PROCESSED));
 		assertThat(caseRepository.history, contains(PathologyStatus.RECEIVED, PathologyStatus.GROSSED,
-				PathologyStatus.PROCESSED, PathologyStatus.SIGNED_OUT));
+				PathologyStatus.PROCESSED));
 	}
 
 	@Test
@@ -176,15 +174,15 @@ public class PathologyCaseServiceTest {
 		service.receive(encounter);
 
 		PathologyCase pathologyCase = service.recordReport(encounter, report,
-				steps(PathologyStatus.PROCESSED, PathologyStatus.SENT_FOR_REVIEW, PathologyStatus.SIGNED_OUT));
+				steps(PathologyStatus.PROCESSED, PathologyStatus.SENT_FOR_REVIEW));
 		assertThat(pathologyCase.getStatus(), equalTo(PathologyStatus.SENT_FOR_REVIEW));
 		assertThat(pathologyCase.getStatus().isInLab(), equalTo(true));
 		assertThat(biopsy.getFulfillerStatus(), equalTo(Order.FulfillerStatus.IN_PROGRESS));
 
 		privileges.add(PathologyConfig.PRIVILEGE_SIGN_OUT);
-		pathologyCase = service.recordReport(encounter, report,
-				steps(PathologyStatus.PROCESSED, PathologyStatus.SENT_FOR_REVIEW, PathologyStatus.SIGNED_OUT));
+		pathologyCase = service.signOut(encounter);
 		assertThat(pathologyCase.getStatus(), equalTo(PathologyStatus.SIGNED_OUT));
+		assertThat(biopsy.getFulfillerStatus(), equalTo(Order.FulfillerStatus.COMPLETED));
 		assertThat(caseRepository.history, contains(PathologyStatus.RECEIVED, PathologyStatus.PROCESSED,
 				PathologyStatus.SENT_FOR_REVIEW, PathologyStatus.SIGNED_OUT));
 	}
@@ -229,17 +227,31 @@ public class PathologyCaseServiceTest {
 	}
 
 	@Test
-	public void shouldOnlyLetAPathologistSignOut() {
+	public void shouldNeverSignOutBySavingTheReport() {
 		service.receive(encounter);
+		privileges.add(PathologyConfig.PRIVILEGE_SIGN_OUT);
 
 		PathologyCase pathologyCase = service.recordReport(encounter, report,
 				steps(PathologyStatus.PROCESSED, PathologyStatus.SIGNED_OUT));
+
 		assertThat(pathologyCase.getStatus(), equalTo(PathologyStatus.PROCESSED));
+	}
+
+	@Test
+	public void shouldOnlyLetAPathologistSignOutACaseWithAReport() {
+		service.receive(encounter);
+		service.recordReport(encounter, report, steps(PathologyStatus.PROCESSED));
+		assertThrows(APIAuthenticationException.class, () -> service.signOut(encounter));
+
+		// A case without a report can't be signed out
+		privileges.add(PathologyConfig.PRIVILEGE_SIGN_OUT);
+		report.setVoided(true);
+		assertThrows(IllegalStateException.class, () -> service.signOut(encounter));
+		report.setVoided(false);
 
 		privileges.clear();
 		privileges.add(PathologyConfig.PRIVILEGE_SIGN_OUT);
-		pathologyCase = service.recordReport(encounter, report, steps(PathologyStatus.PROCESSED, PathologyStatus.SIGNED_OUT));
-		assertThat(pathologyCase.getStatus(), equalTo(PathologyStatus.SIGNED_OUT));
+		assertThat(service.signOut(encounter).getStatus(), equalTo(PathologyStatus.SIGNED_OUT));
 	}
 
 	@Test

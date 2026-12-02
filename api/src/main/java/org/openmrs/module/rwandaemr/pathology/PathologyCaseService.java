@@ -23,7 +23,8 @@ import java.util.Set;
 /**
  * Moves pathology requests through the lab.  A request is the encounter of the request form, and its tests are the
  * pathology orders of that encounter.  The lab receives or rejects the specimen from the queue; grossing, processing,
- * additional stains, sending for review and sign out are recorded from the results saved on the pathology report.  Each change sets the
+ * additional stains and sending for review are recorded from the results saved on the pathology report, and a
+ * pathologist signs the case out from the queue once its report is saved.  Each change sets the
  * fulfiller status of the orders, and receiving the specimen gives the case its accession number.
  */
 @Component
@@ -107,10 +108,9 @@ public class PathologyCaseService {
 
 	/**
 	 * Records the results saved on the pathology report of the case, and moves the case to each step the results show
-	 * was done: grossed, processed, additional stains, sent for review, then signed out.  A case never moves back, so results removed from
-	 * the report later leave the case where it is.  Results that need a step not recorded yet record it too: slides are
-	 * processed before stains, review or sign out.  Only a pathologist signs out; the report of someone else stays
-	 * where it is until a pathologist saves it.
+	 * was done: grossed, processed, additional stains, then sent for review.  A case never moves back, so results removed
+	 * from the report later leave the case where it is.  Results that need a step not recorded yet record it too: slides
+	 * are processed before stains or review.  Saving the report never signs the case out: see {@link #signOut}.
 	 * @param request the request encounter of the case
 	 * @param report the report encounter
 	 * @param stepsWithResults the steps the report has results for
@@ -120,7 +120,7 @@ public class PathologyCaseService {
 	public PathologyCase recordReport(Encounter request, Encounter report, Set<PathologyStatus> stepsWithResults) {
 		if (!hasPrivilege(PathologyConfig.PRIVILEGE_PROCESS_SPECIMENS) && !hasPrivilege(PathologyConfig.PRIVILEGE_SIGN_OUT)) {
 			throw new APIAuthenticationException("You do not have permission to do this: "
-					+ PathologyConfig.PRIVILEGE_PROCESS_SPECIMENS);
+					+ PathologyConfig.PRIVILEGE_PROCESS_SPECIMENS + " or " + PathologyConfig.PRIVILEGE_SIGN_OUT);
 		}
 		PathologyCase pathologyCase = getCase(request);
 		if (pathologyCase == null || pathologyCase.getStatus() == PathologyStatus.REJECTED) {
@@ -136,9 +136,6 @@ public class PathologyCaseService {
 		}
 		List<TestOrder> orders = getActiveOrders(request);
 		for (PathologyStatus step : getStepsToRecord(stepsWithResults)) {
-			if (step == PathologyStatus.SIGNED_OUT && !hasPrivilege(PathologyConfig.PRIVILEGE_SIGN_OUT)) {
-				continue;
-			}
 			if (pathologyCase.getStatus().canMoveTo(step)) {
 				pathologyCase.setStatus(step);
 				caseRepository.saveCase(pathologyCase);
@@ -158,11 +155,30 @@ public class PathologyCaseService {
 				steps.add(step);
 			}
 		}
-		if (steps.contains(PathologyStatus.ADDITIONAL_STAINS) || steps.contains(PathologyStatus.SENT_FOR_REVIEW)
-				|| steps.contains(PathologyStatus.SIGNED_OUT)) {
+		if (steps.contains(PathologyStatus.ADDITIONAL_STAINS) || steps.contains(PathologyStatus.SENT_FOR_REVIEW)) {
 			steps.add(PathologyStatus.PROCESSED);
 		}
 		return new ArrayList<PathologyStatus>(steps);
+	}
+
+	/**
+	 * Signs the case out: a pathologist validates its report, which becomes final.  Clinicians can see the report from
+	 * then on, and only a pathologist can change it.
+	 * @return the case
+	 */
+	@Transactional
+	public PathologyCase signOut(Encounter encounter) {
+		checkPrivilege(PathologyConfig.PRIVILEGE_SIGN_OUT);
+		List<TestOrder> orders = getOrdersToMove(encounter, PathologyStatus.SIGNED_OUT);
+		PathologyCase pathologyCase = getCase(encounter);
+		if (pathologyCase.getReportEncounterId() == null) {
+			throw new IllegalStateException("Enter the results on the pathology report before signing the case out");
+		}
+		pathologyCase.setStatus(PathologyStatus.SIGNED_OUT);
+		caseRepository.saveCase(pathologyCase);
+		updateOrders(orders, pathologyCase, null);
+		log.info("Pathology case " + pathologyCase.getAccessionNumber() + " signed out");
+		return pathologyCase;
 	}
 
 	/**

@@ -125,6 +125,13 @@ public class PathologyConfig {
 	}
 
 	/**
+	 * @return the uuid of the pathology report form, opened from the queue
+	 */
+	public String getReportFormUuid() {
+		return REPORT_FORM_UUID;
+	}
+
+	/**
 	 * @return the phone number of the lab printed on the report, or null if none is configured
 	 */
 	public String getLabPhoneNumber() {

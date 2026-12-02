@@ -471,7 +471,7 @@
                         'The specimen can still be received.</div>' : '') +
                     actionButtons(r) + reportLink(r) + printLink(r) +
                     (r.mayEnterReport && r.status !== 'SIGNED_OUT' ? '<div class="pq-muted" style="margin-top:4px">The status changes as results are saved on the report: ' +
-                        'gross description, blocks and slides, additional stains, Send for pathologist review, then Pathologist reviewed (signed out by a pathologist).</div>' : '') +
+                        'gross description, blocks and slides, additional stains, then Send for pathologist review. A pathologist signs the case out here once its report is saved.</div>' : '') +
                     (canReject ? '<div class="pq-reject-form" id="pq-reject-form"><label for="pq-reject-reason">Reason for rejecting the specimen</label>' +
                         '<textarea id="pq-reject-reason" maxlength="255" placeholder="For example: specimen not labelled, wrong fixative"></textarea>' +
                         '<button type="button" class="pq-action pq-action-reject" id="pq-reject-confirm" data-key="' + r.key + '">Reject specimen</button> ' +
@@ -604,6 +604,10 @@
                     if (openRowKey !== key) { openDrawer(key); }
                     jq('#pq-reject-form').show();
                     jq('#pq-reject-reason').focus();
+                    return;
+                }
+                if (button.data('status') === 'SIGNED_OUT' && !confirm('Sign out this case? Its report becomes final, ' +
+                        'clinicians can see it, and only a pathologist can change it.')) {
                     return;
                 }
                 changeStatus(button, key, button.data('status'));

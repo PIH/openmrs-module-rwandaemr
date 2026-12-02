@@ -92,7 +92,6 @@ public class PathologyReportPrintPageController {
 
 		model.addAttribute("surgeryDate", getValue(report, SURGERY_DATE));
 		model.addAttribute("receptionDate", getValue(report, RECEPTION_DATE));
-		model.addAttribute("signoutDate", format(report.getEncounterDatetime()));
 		model.addAttribute("sendingPhysician", getValue(report, SENDING_PHYSICIAN));
 		model.addAttribute("sendingFacility", getValue(report, SENDING_FACILITY));
 		model.addAttribute("organSystem", getValue(report, ORGAN_SYSTEM));
@@ -130,7 +129,10 @@ public class PathologyReportPrintPageController {
 			}
 		}
 		model.addAttribute("pathologist", pathologist);
-		model.addAttribute("validatedOn", format(signOut != null ? signOut.getDate() : report.getEncounterDatetime()));
+		// Signed out when the pathologist signed the case out, which can be after the report was started
+		String signedOutOn = format(signOut != null ? signOut.getDate() : report.getEncounterDatetime());
+		model.addAttribute("signoutDate", signedOutOn);
+		model.addAttribute("validatedOn", signedOutOn);
 		model.addAttribute("printedOn", new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.ENGLISH).format(new Date()));
 	}
 

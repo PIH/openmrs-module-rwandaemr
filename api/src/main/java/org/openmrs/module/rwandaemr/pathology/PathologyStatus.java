@@ -78,10 +78,9 @@ public enum PathologyStatus {
 
 	/**
 	 * @return true for the steps recorded by saving the pathology report, from the results entered on it, rather than
-	 * from the queue
+	 * from the queue.  Signing out is a deliberate action of a pathologist on the queue, not a result of the report.
 	 */
 	public boolean isRecordedFromReport() {
-		return this == GROSSED || this == PROCESSED || this == ADDITIONAL_STAINS || this == SENT_FOR_REVIEW
-				|| this == SIGNED_OUT;
+		return this == GROSSED || this == PROCESSED || this == ADDITIONAL_STAINS || this == SENT_FOR_REVIEW;
 	}
 }
