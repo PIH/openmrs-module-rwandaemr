@@ -19,7 +19,7 @@ import org.openmrs.module.rwandaemr.RwandaEmrConfig;
 import org.openmrs.module.rwandaemr.billing.OrderPaymentLookup.OrderPayment;
 import org.openmrs.module.rwandaemr.billing.PaymentStatus;
 import org.openmrs.module.rwandaemr.pathology.PathologyCase;
-import org.openmrs.module.rwandaemr.pathology.PathologyCaseRepository.StatusChange;
+import org.openmrs.module.rwandaemr.pathology.PathologyCaseStatusChange;
 import org.openmrs.module.rwandaemr.pathology.PathologyConfig;
 import org.openmrs.module.rwandaemr.pathology.PathologyStatus;
 
@@ -152,8 +152,8 @@ public class PathologyQueueServiceTest {
 		labTech.setPerson(new Person(40));
 		labTech.addName(new PersonName("Eric", null, "Habimana"));
 		when(userService.getUser(4)).thenReturn(labTech);
-		List<StatusChange> history = Arrays.asList(new StatusChange(PathologyStatus.RECEIVED, null, 4, received),
-				new StatusChange(PathologyStatus.GROSSED, null, 4, grossed));
+		List<PathologyCaseStatusChange> history = Arrays.asList(new PathologyCaseStatusChange(PathologyStatus.RECEIVED, null, new org.openmrs.User(4), received),
+				new PathologyCaseStatusChange(PathologyStatus.GROSSED, null, new org.openmrs.User(4), grossed));
 
 		PathologyQueueRow row = service.toRow(encounter, Collections.singletonList(order(1, "ORD-1", biopsy)),
 				pathologyCase, history, new HashMap<Integer, OrderPayment>(), new HashMap<Integer, String>());
@@ -267,7 +267,7 @@ public class PathologyQueueServiceTest {
 	}
 
 	private PathologyQueueRow toRow(List<TestOrder> orders, PathologyCase pathologyCase, Map<Integer, OrderPayment> payments) {
-		return service.toRow(encounter, orders, pathologyCase, Collections.<StatusChange>emptyList(), payments,
+		return service.toRow(encounter, orders, pathologyCase, Collections.<PathologyCaseStatusChange>emptyList(), payments,
 				new HashMap<Integer, String>());
 	}
 

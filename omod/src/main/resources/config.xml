@@ -57,6 +57,7 @@
 		Icd11.hbm.xml
 		Queue.hbm.xml
 		RwandaEmrAppointment.hbm.xml
+		Pathology.hbm.xml
 	</mappingFiles>
 
 	<extension>

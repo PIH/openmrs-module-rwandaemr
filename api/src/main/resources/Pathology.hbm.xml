@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE hibernate-mapping PUBLIC
+        "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
+        "http://hibernate.sourceforge.net/hibernate-mapping-3.0.dtd">
+
+<!-- The cases of the pathology lab and their history -->
+<hibernate-mapping package="org.openmrs.module.rwandaemr.pathology">
+
+	<class name="PathologyCase" table="rwandaemr_pathology_case">
+		<id name="pathologyCaseId" type="java.lang.Integer" column="pathology_case_id">
+			<generator class="native"/>
+		</id>
+		<property name="uuid" type="java.lang.String" column="uuid" length="38" not-null="true" unique="true"/>
+		<property name="encounterId" type="java.lang.Integer" column="encounter_id" not-null="true" unique="true"/>
+		<property name="accessionNumber" type="java.lang.String" column="accession_number" length="50"/>
+		<property name="status" column="status" length="30" not-null="true">
+			<type name="org.hibernate.type.EnumType">
+				<param name="enumClass">org.openmrs.module.rwandaemr.pathology.PathologyStatus</param>
+				<param name="useNamed">true</param>
+			</type>
+		</property>
+		<property name="rejectionReason" type="java.lang.String" column="rejection_reason" length="255"/>
+		<many-to-one name="reportEncounter" class="org.openmrs.Encounter" column="report_encounter_id"/>
+		<many-to-one name="creator" class="org.openmrs.User" column="creator" not-null="true"/>
+		<property name="dateCreated" type="java.util.Date" column="date_created" not-null="true"/>
+		<many-to-one name="changedBy" class="org.openmrs.User" column="changed_by"/>
+		<property name="dateChanged" type="java.util.Date" column="date_changed"/>
+		<property name="voided" type="java.lang.Boolean" column="voided" not-null="true"/>
+		<many-to-one name="voidedBy" class="org.openmrs.User" column="voided_by"/>
+		<property name="dateVoided" type="java.util.Date" column="date_voided"/>
+		<property name="voidReason" type="java.lang.String" column="void_reason" length="255"/>
+	</class>
+
+	<class name="PathologyCaseStatusChange" table="rwandaemr_pathology_case_status">
+		<id name="pathologyCaseStatusId" type="java.lang.Integer" column="pathology_case_status_id">
+			<generator class="native"/>
+		</id>
+		<property name="uuid" type="java.lang.String" column="uuid" length="38" not-null="true" unique="true"/>
+		<many-to-one name="pathologyCase" class="PathologyCase" column="pathology_case_id" not-null="true"/>
+		<property name="status" column="status" length="30" not-null="true">
+			<type name="org.hibernate.type.EnumType">
+				<param name="enumClass">org.openmrs.module.rwandaemr.pathology.PathologyStatus</param>
+				<param name="useNamed">true</param>
+			</type>
+		</property>
+		<property name="reason" type="java.lang.String" column="reason" length="255"/>
+		<many-to-one name="creator" class="org.openmrs.User" column="creator" not-null="true"/>
+		<property name="dateCreated" type="java.util.Date" column="date_created" not-null="true"/>
+		<many-to-one name="changedBy" class="org.openmrs.User" column="changed_by"/>
+		<property name="dateChanged" type="java.util.Date" column="date_changed"/>
+		<property name="voided" type="java.lang.Boolean" column="voided" not-null="true"/>
+		<many-to-one name="voidedBy" class="org.openmrs.User" column="voided_by"/>
+		<property name="dateVoided" type="java.util.Date" column="date_voided"/>
+		<property name="voidReason" type="java.lang.String" column="void_reason" length="255"/>
+	</class>
+
+</hibernate-mapping>

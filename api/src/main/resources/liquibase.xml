@@ -1167,4 +1167,56 @@
         </addColumn>
     </changeSet>
 
+    <!-- Mapped with Hibernate as OpenMRS data (Pathology.hbm.xml): a uuid and void fields for every row -->
+    <changeSet id="RWA-1090-rwandaemr_pathology_case-openmrs-data" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="rwandaemr_pathology_case"/>
+            <not><columnExists tableName="rwandaemr_pathology_case" columnName="uuid"/></not>
+        </preConditions>
+        <addColumn tableName="rwandaemr_pathology_case">
+            <column name="uuid" type="char(38)"/>
+            <column name="voided" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="voided_by" type="int"/>
+            <column name="date_voided" type="datetime"/>
+            <column name="void_reason" type="varchar(255)"/>
+        </addColumn>
+        <update tableName="rwandaemr_pathology_case">
+            <column name="uuid" valueComputed="uuid()"/>
+        </update>
+        <addNotNullConstraint tableName="rwandaemr_pathology_case" columnName="uuid" columnDataType="char(38)"/>
+        <addUniqueConstraint tableName="rwandaemr_pathology_case" columnNames="uuid" constraintName="pathology_case_uuid"/>
+        <addForeignKeyConstraint constraintName="pathology_case_voided_by_fk" baseTableName="rwandaemr_pathology_case"
+                                 baseColumnNames="voided_by" referencedTableName="users" referencedColumnNames="user_id"/>
+    </changeSet>
+
+    <!-- Mapped with Hibernate as OpenMRS data (Pathology.hbm.xml): a uuid and void fields for every row -->
+    <changeSet id="RWA-1090-rwandaemr_pathology_case_status-openmrs-data" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="rwandaemr_pathology_case_status"/>
+            <not><columnExists tableName="rwandaemr_pathology_case_status" columnName="uuid"/></not>
+        </preConditions>
+        <addColumn tableName="rwandaemr_pathology_case_status">
+            <column name="uuid" type="char(38)"/>
+            <column name="changed_by" type="int"/>
+            <column name="date_changed" type="datetime"/>
+            <column name="voided" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="voided_by" type="int"/>
+            <column name="date_voided" type="datetime"/>
+            <column name="void_reason" type="varchar(255)"/>
+        </addColumn>
+        <update tableName="rwandaemr_pathology_case_status">
+            <column name="uuid" valueComputed="uuid()"/>
+        </update>
+        <addNotNullConstraint tableName="rwandaemr_pathology_case_status" columnName="uuid" columnDataType="char(38)"/>
+        <addUniqueConstraint tableName="rwandaemr_pathology_case_status" columnNames="uuid" constraintName="pathology_case_status_uuid"/>
+        <addForeignKeyConstraint constraintName="pathology_case_status_changed_by_fk" baseTableName="rwandaemr_pathology_case_status"
+                                 baseColumnNames="changed_by" referencedTableName="users" referencedColumnNames="user_id"/>
+        <addForeignKeyConstraint constraintName="pathology_case_status_voided_by_fk" baseTableName="rwandaemr_pathology_case_status"
+                                 baseColumnNames="voided_by" referencedTableName="users" referencedColumnNames="user_id"/>
+    </changeSet>
+
 </databaseChangeLog>

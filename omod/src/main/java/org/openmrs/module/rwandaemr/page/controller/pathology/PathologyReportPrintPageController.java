@@ -11,6 +11,7 @@ import org.openmrs.api.context.Context;
 import org.openmrs.module.rwandaemr.RwandaEmrConfig;
 import org.openmrs.module.rwandaemr.pathology.PathologyCase;
 import org.openmrs.module.rwandaemr.pathology.PathologyCaseRepository;
+import org.openmrs.module.rwandaemr.pathology.PathologyCaseStatusChange;
 import org.openmrs.module.rwandaemr.pathology.PathologyConfig;
 import org.openmrs.module.rwandaemr.pathology.PathologyStatus;
 import org.openmrs.ui.framework.annotation.SpringBean;
@@ -105,11 +106,11 @@ public class PathologyReportPrintPageController {
 		model.addAttribute("comment", getValue(report, COMMENT));
 
 		// The pathologist who last signed the case out, and when
-		PathologyCaseRepository.StatusChange signOut = null;
-		List<PathologyCaseRepository.StatusChange> history = caseRepository.getHistories(
+		PathologyCaseStatusChange signOut = null;
+		List<PathologyCaseStatusChange> history = caseRepository.getHistories(
 				Collections.singleton(pathologyCase.getPathologyCaseId())).get(pathologyCase.getPathologyCaseId());
 		if (history != null) {
-			for (PathologyCaseRepository.StatusChange change : history) {
+			for (PathologyCaseStatusChange change : history) {
 				if (change.getStatus() == PathologyStatus.SIGNED_OUT) {
 					signOut = change;
 				}

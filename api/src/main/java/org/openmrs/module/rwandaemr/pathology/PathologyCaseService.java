@@ -126,9 +126,9 @@ public class PathologyCaseService {
 		if (pathologyCase == null || pathologyCase.getStatus() == PathologyStatus.REJECTED) {
 			throw new IllegalStateException("The lab has not received the specimen of this request");
 		}
+		// A report that was voided no longer reports the case, which can then be reported again
 		if (pathologyCase.getReportEncounterId() == null) {
-			pathologyCase.setReportEncounterId(report.getEncounterId());
-			pathologyCase.setReportEncounterUuid(report.getUuid());
+			pathologyCase.setReportEncounter(report);
 			caseRepository.saveReportEncounter(pathologyCase);
 		}
 		else if (!pathologyCase.getReportEncounterId().equals(report.getEncounterId())) {

@@ -376,7 +376,7 @@ public class PathologyCaseServiceTest {
 
 		@Override
 		public void saveReportEncounter(PathologyCase pathologyCase) {
-			cases.get(pathologyCase.getEncounterId()).setReportEncounterId(pathologyCase.getReportEncounterId());
+			cases.get(pathologyCase.getEncounterId()).setReportEncounter(pathologyCase.getReportEncounter());
 		}
 
 		private PathologyCase copy(PathologyCase pathologyCase) {
@@ -386,7 +386,7 @@ public class PathologyCaseServiceTest {
 			ret.setAccessionNumber(pathologyCase.getAccessionNumber());
 			ret.setStatus(pathologyCase.getStatus());
 			ret.setRejectionReason(pathologyCase.getRejectionReason());
-			ret.setReportEncounterId(pathologyCase.getReportEncounterId());
+			ret.setReportEncounter(pathologyCase.getReportEncounter());
 			return ret;
 		}
 	}
