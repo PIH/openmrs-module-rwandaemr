@@ -22,10 +22,6 @@ import org.openmrs.module.mohbilling.model.PatientServiceBill;
 import org.openmrs.module.mohbilling.model.RhipVoucherSubmission;
 import org.openmrs.module.mohbilling.model.RhipVoucherSubmissionSearchCriteria;
 import org.openmrs.module.mohbilling.service.BillingService;
-import org.openmrs.module.rwandaemr.paymentclearance.PaymentClearanceLogEntry;
-import org.openmrs.module.rwandaemr.paymentclearance.PaymentClearanceLogRepository;
-import org.openmrs.module.rwandaemr.paymentclearance.PaymentClearanceResult;
-import org.openmrs.module.rwandaemr.paymentclearance.PaymentClearanceService;
 import org.openmrs.module.mohbilling.model.BillItemVerification;
 import org.openmrs.module.mohbilling.model.BillItemVerificationStatus;
 import org.openmrs.module.rwandaemr.billing.BillItemGroups;
@@ -70,7 +66,6 @@ public class RhipVoucherSubmissionsPageController {
 	public static final String PRIVILEGE_CONFIRM = "Billing RHIP Voucher - Confirm";
 	public static final String PRIVILEGE_RETRY = "Billing RHIP Voucher - Retry";
 	public static final String PRIVILEGE_VIEW_HISTORY = "Billing RHIP Voucher - View History";
-	public static final String PRIVILEGE_CLEARANCE = "Billing Payment Clearance - Send SMS";
 	private static final String PRIVILEGE_BILLING_ADMIN = "Billing Configuration - View Billing Admin";
 	private static final String DATE_PATTERN = "yyyy-MM-dd";
 	private static final String SQL_DATE_TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
@@ -88,7 +83,6 @@ public class RhipVoucherSubmissionsPageController {
 	                  @SpringBean("mohBillingService") BillingService billingService,
 	                  @SpringBean BillVerificationService verificationService,
 	                  @SpringBean("dbSessionFactory") DbSessionFactory dbSessionFactory,
-	                  @SpringBean PaymentClearanceLogRepository paymentClearanceLogRepository,
 	                  @RequestParam(value = "open", required = false) Integer openGlobalBillId,
 	                  @RequestParam(value = "dischargeStartDate", required = false) String dischargeStartDateParam,
 	                  @RequestParam(value = "dischargeEndDate", required = false) String dischargeEndDateParam,
@@ -195,8 +189,7 @@ public class RhipVoucherSubmissionsPageController {
 		model.addAttribute("insuranceLocked", insuranceLocked);
 		model.addAttribute("insuranceLimited", insuranceLimited);
 		model.addAttribute("insurerOnly", verificationService.isInsurerOnly());
-		model.addAttribute("rows", buildRows(globalBills, billingService, consommationsByGlobalBillId,
-				buildLatestClearanceByGlobalBillId(globalBills, paymentClearanceLogRepository)));
+		model.addAttribute("rows", buildRows(globalBills, billingService, consommationsByGlobalBillId));
 		model.addAttribute("consommationsByGlobalBillId", consommationsByGlobalBillId);
 		// The items of each bill by service category, as on the global bill view
 		List<BillItemGroups.Category> itemCategories = BillItemGroups.getConfiguredCategories();
@@ -235,7 +228,6 @@ public class RhipVoucherSubmissionsPageController {
 		model.addAttribute("canSend", Context.hasPrivilege(PRIVILEGE_SEND));
 		model.addAttribute("canConfirm", canConfirmVoucher());
 		model.addAttribute("canRetry", Context.hasPrivilege(PRIVILEGE_RETRY));
-		model.addAttribute("canSendClearance", canSendClearance());
 		model.addAttribute("canViewHistory", Context.hasPrivilege(PRIVILEGE_VIEW_HISTORY)
 				|| Context.hasPrivilege(BillVerificationService.PRIVILEGE_FACILITY)
 				|| Context.hasPrivilege(BillVerificationService.PRIVILEGE_INSURER));
@@ -247,7 +239,6 @@ public class RhipVoucherSubmissionsPageController {
 	                   @SpringBean("rhipVoucherService") RhipVoucherService voucherService,
 	                   @SpringBean BillVerificationService verificationService,
 	                   @SpringBean("mohBillingService") BillingService billingService,
-	                   @SpringBean("paymentClearanceService") PaymentClearanceService paymentClearanceService,
 	                   @RequestParam(value = "globalBillId", required = false) Integer globalBillId,
 	                   @RequestParam(value = "action", required = false) String action,
 	                   @RequestParam(value = "itemId", required = false) Integer itemId,
@@ -353,32 +344,6 @@ public class RhipVoucherSubmissionsPageController {
 			}
 			return redirect(ui, dateType, defaultIfBlank(dischargeStartDate, dischargeDate), dischargeEndDate, insuranceId, status,
 					query, sortBy, sortDirection, page, pageSize) + (globalBillId == null ? "" : appendOpen(globalBillId, itemId));
-		}
-
-		if ("clearance".equalsIgnoreCase(action)) {
-			if (!canSendClearance()) {
-				sessionContext.getSession().setAttribute(UiCommonsConstants.SESSION_ATTRIBUTE_ERROR_MESSAGE,
-						"You do not have permission to send payment clearance SMS.");
-			return redirect(ui, dateType, defaultIfBlank(dischargeStartDate, dischargeDate), dischargeEndDate, insuranceId,
-					status, query, sortBy, sortDirection, page, pageSize);
-			}
-			try {
-				PaymentClearanceResult result = paymentClearanceService.sendClearanceSms(GlobalBillUtil.getGlobalBill(globalBillId));
-				if (result.isSuccess()) {
-					sessionContext.getSession().setAttribute(UiCommonsConstants.SESSION_ATTRIBUTE_TOAST_MESSAGE,
-							"Payment clearance SMS queued successfully to " + result.getPhoneNumber() + ".");
-				}
-				else {
-					sessionContext.getSession().setAttribute(UiCommonsConstants.SESSION_ATTRIBUTE_ERROR_MESSAGE,
-							StringUtils.defaultIfBlank(result.getMessage(), "Payment clearance SMS failed."));
-				}
-			}
-			catch (Exception e) {
-				sessionContext.getSession().setAttribute(UiCommonsConstants.SESSION_ATTRIBUTE_ERROR_MESSAGE,
-						StringUtils.defaultIfBlank(e.getMessage(), "Payment clearance SMS failed."));
-			}
-			return redirect(ui, dateType, defaultIfBlank(dischargeStartDate, dischargeDate), dischargeEndDate, insuranceId,
-					status, query, sortBy, sortDirection, page, pageSize);
 		}
 
 		boolean confirmAction = "confirm".equalsIgnoreCase(action);
@@ -532,24 +497,8 @@ public class RhipVoucherSubmissionsPageController {
 				|| Context.hasPrivilege(PRIVILEGE_BILLING_ADMIN);
 	}
 
-	private boolean canSendClearance() {
-		return Context.hasPrivilege(PRIVILEGE_CLEARANCE) || Context.hasPrivilege(PRIVILEGE_BILLING_ADMIN);
-	}
-
-	private Map<Integer, PaymentClearanceLogEntry> buildLatestClearanceByGlobalBillId(List<GlobalBill> globalBills,
-	                                                                                 PaymentClearanceLogRepository repository) {
-		List<Integer> globalBillIds = new ArrayList<Integer>();
-		for (GlobalBill globalBill : globalBills == null ? Collections.<GlobalBill>emptyList() : globalBills) {
-			if (globalBill != null && globalBill.getGlobalBillId() != null) {
-				globalBillIds.add(globalBill.getGlobalBillId());
-			}
-		}
-		return repository.getLatestByGlobalBillIds(globalBillIds);
-	}
-
 	private List<RhipVoucherSubmissionRow> buildRows(List<GlobalBill> globalBills, BillingService billingService,
-	                                                 Map<Integer, List<Consommation>> consommationsByGlobalBillId,
-	                                                 Map<Integer, PaymentClearanceLogEntry> clearanceByGlobalBillId) {
+	                                                 Map<Integer, List<Consommation>> consommationsByGlobalBillId) {
 		List<RhipVoucherSubmissionRow> rows = new ArrayList<RhipVoucherSubmissionRow>();
 		for (GlobalBill globalBill : globalBills == null ? Collections.<GlobalBill>emptyList() : globalBills) {
 			RhipVoucherSubmission latest = billingService.getLatestRhipVoucherSubmission(globalBill);
@@ -557,8 +506,7 @@ public class RhipVoucherSubmissionsPageController {
 			Integer globalBillId = globalBill == null ? null : globalBill.getGlobalBillId();
 			List<Consommation> consommations = globalBillId == null ? Collections.<Consommation>emptyList()
 					: consommationsByGlobalBillId.get(globalBillId);
-			PaymentClearanceLogEntry clearanceLog = globalBillId == null ? null : clearanceByGlobalBillId.get(globalBillId);
-			rows.add(new RhipVoucherSubmissionRow(globalBill, latest, successful, consommations, clearanceLog));
+			rows.add(new RhipVoucherSubmissionRow(globalBill, latest, successful, consommations));
 		}
 		return rows;
 	}
@@ -1060,38 +1008,13 @@ public class RhipVoucherSubmissionsPageController {
 		private final RhipVoucherSubmission latestSubmission;
 		private final RhipVoucherSubmission successfulSubmission;
 		private final List<Consommation> consommations;
-		private final PaymentClearanceLogEntry latestClearanceLog;
 
 		public RhipVoucherSubmissionRow(GlobalBill globalBill, RhipVoucherSubmission latestSubmission,
-		                                RhipVoucherSubmission successfulSubmission, List<Consommation> consommations,
-		                                PaymentClearanceLogEntry latestClearanceLog) {
+		                                RhipVoucherSubmission successfulSubmission, List<Consommation> consommations) {
 			this.globalBill = globalBill;
 			this.latestSubmission = latestSubmission;
 			this.successfulSubmission = successfulSubmission;
 			this.consommations = consommations == null ? Collections.<Consommation>emptyList() : consommations;
-			this.latestClearanceLog = latestClearanceLog;
-		}
-
-		public String getClearanceStatus() {
-			return latestClearanceLog == null ? "" : StringUtils.defaultIfBlank(latestClearanceLog.getStatus(), "");
-		}
-
-		public String getClearanceMessage() {
-			if (latestClearanceLog == null) {
-				return "";
-			}
-			if (StringUtils.isNotBlank(latestClearanceLog.getErrorMessage())) {
-				return latestClearanceLog.getErrorMessage();
-			}
-			if (StringUtils.isNotBlank(latestClearanceLog.getPhoneNumber())) {
-				return "SMS " + StringUtils.defaultIfBlank(latestClearanceLog.getStatus(), "sent") + " to "
-						+ latestClearanceLog.getPhoneNumber();
-			}
-			return StringUtils.defaultIfBlank(latestClearanceLog.getStatus(), "");
-		}
-
-		public Date getClearanceDate() {
-			return latestClearanceLog == null ? null : latestClearanceLog.getDateCreated();
 		}
 
 		public GlobalBill getGlobalBill() {
