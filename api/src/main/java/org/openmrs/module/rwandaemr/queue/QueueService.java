@@ -20,14 +20,32 @@ public interface QueueService extends OpenmrsService {
     QueueEntry addPatientToQueueFromRegistration(Encounter encounter);
 
     /**
+     * Sends the patient of a new lab test order to the Laboratory. Called by the system after the order is
+     * committed, in a transaction of its own, so a failure here never affects the order.
+     * Does nothing for an order entered after the fact: its encounter is not today, or its visit has ended.
+     * No {@code @Authorized} on purpose: it runs for whoever saved the order, who may not have the queue privileges.
+     * @see #addPatientToLaboratoryQueue(Patient, Encounter, String)
+     */
+    QueueEntry sendPatientToLaboratoryForOrder(String orderUuid, String reason);
+
+    /**
      * Adds the patient to the Laboratory service point queue (e.g. when a lab test is ordered).
-     * If the patient is already actively queued at the Laboratory, that entry is returned and nothing is created.
-     * The patient's current queue entry (if any) is left untouched, and recorded as the previous service point
-     * so the Laboratory can send the patient back. Only inserts rows, so it is safe to call late in a transaction.
-     * Never throws: failures are logged and null is returned.
+     * <ul>
+     * <li>If the patient is already actively queued at the Laboratory, that entry is returned.</li>
+     * <li>If the patient has an active queue entry elsewhere (the visit's, or else today's), it is the same as a
+     * manual "send to lab" ({@link #transferPatient(QueueEntry, Location, String, Provider)}): that entry is
+     * updated too, and the Laboratory can send the patient back.</li>
+     * <li>Otherwise the patient gets a Laboratory entry of their own.</li>
+     * </ul>
+     * No {@code @Authorized} on purpose, as for {@link #sendPatientToLaboratoryForOrder(String, String)}.
+     * @return the Laboratory entry, or null if global property rwandaemr.queue.laboratoryServicePoint is not set
      */
     QueueEntry addPatientToLaboratoryQueue(Patient patient, Encounter encounter, String reason);
 
+    /**
+     * @return the Laboratory login location set in global property rwandaemr.queue.laboratoryServicePoint
+     * (its uuid), or null if it is not set or not a login location. The location is never guessed from names.
+     */
     Location getLaboratoryServicePoint();
 
     Location resolveServicePointFromServiceRequestedConcept(Concept concept);

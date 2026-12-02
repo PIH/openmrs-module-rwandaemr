@@ -16,8 +16,10 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,9 +27,11 @@ import org.openmrs.Concept;
 import org.openmrs.Encounter;
 import org.openmrs.Location;
 import org.openmrs.Obs;
+import org.openmrs.Order;
 import org.openmrs.Patient;
 import org.openmrs.PersonName;
 import org.openmrs.Provider;
+import org.openmrs.TestOrder;
 import org.openmrs.User;
 import org.openmrs.Visit;
 import org.openmrs.module.htmlformentry.CustomFormSubmissionAction;
@@ -90,6 +94,7 @@ public class QueueServiceImplTest {
         service.loginLocations.add(imagingLocation);
         service.sessionLocation = triageLocation;
         service.laboratoryLocation = laboratoryLocation;
+        service.configuredLaboratoryServicePoint = laboratoryLocation;
         service.diagnosticLocations.add(laboratoryLocation);
         service.diagnosticLocations.add(radiologyLocation);
         service.diagnosticLocations.add(imagingLocation);
@@ -1003,21 +1008,29 @@ public class QueueServiceImplTest {
         assertThrows(IllegalArgumentException.class, () -> service.saveServicePointConceptMap(conceptMap));
     }
 
+    private static final String LAB_REASON = "Laboratory test ordered";
+
     @Test
-    public void shouldAddPatientToLaboratoryQueueLinkedToCurrentEntryWithoutChangingIt() {
+    public void shouldSendPatientToLaboratoryLikeAManualSendToLab() {
         Visit visit = new Visit();
         visit.setUuid("visit-lab");
         QueueEntry sourceEntry = queueEntry("queue-a", consultationLocation, QueuePriority.EMERGENCY, todayAt(8, 0));
         sourceEntry.setVisit(visit);
         sourceEntry.setServiceRequestedConcept(triageConcept);
-        sourceEntry.setStatus(QueueStatus.IN_PROGRESS);
+        sourceEntry.setStatus(QueueStatus.CALLED);
+        sourceEntry.setCalledTime(todayAt(8, 10));
         dao.entries.add(sourceEntry);
         Encounter orderEncounter = new Encounter();
         orderEncounter.setVisit(visit);
         orderEncounter.setPatient(sourceEntry.getPatient());
 
-        QueueEntry labEntry = service.addPatientToLaboratoryQueue(sourceEntry.getPatient(), orderEncounter,
-                "Laboratory test ordered");
+        QueueEntry labEntry = service.addPatientToLaboratoryQueue(sourceEntry.getPatient(), orderEncounter, LAB_REASON);
+
+        // The clinician's entry is updated as for a manual "send to lab"
+        assertSame(consultationLocation, sourceEntry.getServicePoint());
+        assertEquals(QueueStatus.IN_PROGRESS, sourceEntry.getStatus());
+        assertNotNull(sourceEntry.getServiceStartTime());
+        assertEquals(LAB_REASON, sourceEntry.getTransferReason());
 
         assertNotNull(labEntry);
         assertNotSame(sourceEntry, labEntry);
@@ -1028,13 +1041,9 @@ public class QueueServiceImplTest {
         assertSame(triageConcept, labEntry.getServiceRequestedConcept());
         assertEquals(QueuePriority.EMERGENCY, labEntry.getPriority());
         assertEquals(QueueStatus.WAITING, labEntry.getStatus());
-        assertEquals("Laboratory test ordered", labEntry.getTransferReason());
+        assertEquals(LAB_REASON, labEntry.getTransferReason());
         assertTrue(labEntry.getQueueNumber().startsWith("LABORA-"));
-        assertEquals(QueueStatus.IN_PROGRESS, sourceEntry.getStatus());
-        assertSame(consultationLocation, sourceEntry.getServicePoint());
-        assertTrue(dao.entries.contains(labEntry));
-        assertEquals(1, dao.histories.size());
-        assertSame(labEntry, dao.histories.get(0).getQueueEntry());
+        assertEquals(2, dao.histories.size());
     }
 
     @Test
@@ -1042,7 +1051,7 @@ public class QueueServiceImplTest {
         QueueEntry labEntry = queueEntry("queue-lab", laboratoryLocation, QueuePriority.NORMAL, todayAt(8, 0));
         dao.entries.add(labEntry);
 
-        QueueEntry result = service.addPatientToLaboratoryQueue(labEntry.getPatient(), null, "Laboratory test ordered");
+        QueueEntry result = service.addPatientToLaboratoryQueue(labEntry.getPatient(), null, LAB_REASON);
 
         assertSame(labEntry, result);
         assertEquals(1, dao.entries.size());
@@ -1058,7 +1067,7 @@ public class QueueServiceImplTest {
         orderEncounter.setVisit(visit);
         orderEncounter.setLocation(consultationLocation);
 
-        QueueEntry labEntry = service.addPatientToLaboratoryQueue(patient, orderEncounter, "Laboratory test ordered");
+        QueueEntry labEntry = service.addPatientToLaboratoryQueue(patient, orderEncounter, LAB_REASON);
 
         assertNotNull(labEntry);
         assertSame(laboratoryLocation, labEntry.getServicePoint());
@@ -1068,25 +1077,27 @@ public class QueueServiceImplTest {
         assertNull(labEntry.getPreviousServicePoint());
         assertEquals(QueuePriority.NORMAL, labEntry.getPriority());
         assertEquals(QueueStatus.WAITING, labEntry.getStatus());
+        assertEquals(1, dao.histories.size());
     }
 
     @Test
-    public void shouldReturnLaboratoryPatientToOriginWhenCurrentlyAtAnotherDiagnosticPoint() {
+    public void shouldMovePatientFromAnotherDiagnosticPointToLaboratoryLikeAManualSendToLab() {
         QueueEntry radiologyEntry = queueEntry("queue-rad", radiologyLocation, QueuePriority.NORMAL, todayAt(9, 0));
         radiologyEntry.setPreviousServicePoint(consultationLocation);
         dao.entries.add(radiologyEntry);
 
-        QueueEntry labEntry = service.addPatientToLaboratoryQueue(radiologyEntry.getPatient(), null, "Laboratory test ordered");
+        QueueEntry labEntry = service.addPatientToLaboratoryQueue(radiologyEntry.getPatient(), null, LAB_REASON);
 
-        assertSame(consultationLocation, labEntry.getPreviousServicePoint());
-        assertEquals(QueueStatus.WAITING, radiologyEntry.getStatus());
+        assertEquals(QueueStatus.TRANSFERRED, radiologyEntry.getStatus());
+        assertSame(laboratoryLocation, labEntry.getServicePoint());
+        assertSame(radiologyLocation, labEntry.getPreviousServicePoint());
     }
 
     @Test
-    public void shouldNotAddToLaboratoryQueueWhenNoLaboratoryServicePoint() {
-        service.laboratoryLocation = null;
+    public void shouldNotAddToLaboratoryQueueWhenTheLaboratoryIsNotConfigured() {
+        service.configuredLaboratoryServicePoint = null;
 
-        assertNull(service.addPatientToLaboratoryQueue(patient("p"), null, "Laboratory test ordered"));
+        assertNull(service.addPatientToLaboratoryQueue(patient("p"), null, LAB_REASON));
         assertTrue(dao.entries.isEmpty());
     }
 
@@ -1101,19 +1112,65 @@ public class QueueServiceImplTest {
     }
 
     @Test
-    public void shouldNotGuessLaboratoryServicePointWhenSeveralMatch() {
-        final Location firstLab = laboratoryLocation;
-        final Location secondLab = location("Laboratory Annex");
-        TestQueueService ambiguous = new TestQueueService() {
-            @Override
-            public boolean isLaboratoryServicePoint(Location location) {
-                return firstLab.equals(location) || secondLab.equals(location);
-            }
-        };
-        ambiguous.loginLocations.add(firstLab);
-        ambiguous.loginLocations.add(secondLab);
+    public void shouldNeverGuessTheLaboratoryServicePointFromLocationNames() {
+        service.configuredLaboratoryServicePoint = null;
 
-        assertNull(ambiguous.getLaboratoryServicePoint());
+        assertTrue(service.getServicePointLocations().contains(laboratoryLocation));
+        assertNull(service.getLaboratoryServicePoint());
+    }
+
+    @Test
+    public void shouldSendPatientToLaboratoryForAnOrderOfToday() {
+        Patient patient = patient("p-order");
+        Order order = order(patient, todayAt(9, 0), null);
+
+        QueueEntry labEntry = service.sendPatientToLaboratoryForOrder(order.getUuid(), LAB_REASON);
+
+        assertNotNull(labEntry);
+        assertSame(patient, labEntry.getPatient());
+        assertSame(laboratoryLocation, labEntry.getServicePoint());
+    }
+
+    @Test
+    public void shouldNotSendPatientToLaboratoryForAnOrderEnteredOnAnEarlierDay() {
+        Order order = order(patient("p-back-entry"), dayAt(-3, 10, 0), null);
+
+        assertNull(service.sendPatientToLaboratoryForOrder(order.getUuid(), LAB_REASON));
+        assertTrue(dao.entries.isEmpty());
+    }
+
+    @Test
+    public void shouldNotSendPatientToLaboratoryForAnOrderOnAnEndedVisit() {
+        Order order = order(patient("p-closed-visit"), todayAt(0, 5), todayAt(0, 10));
+
+        assertNull(service.sendPatientToLaboratoryForOrder(order.getUuid(), LAB_REASON));
+        assertTrue(dao.entries.isEmpty());
+    }
+
+    @Test
+    public void shouldNotSendPatientToLaboratoryForAVoidedOrMissingOrder() {
+        Order order = order(patient("p-voided"), todayAt(9, 0), null);
+        order.setVoided(true);
+
+        assertNull(service.sendPatientToLaboratoryForOrder(order.getUuid(), LAB_REASON));
+        assertNull(service.sendPatientToLaboratoryForOrder("unknown-order", LAB_REASON));
+        assertTrue(dao.entries.isEmpty());
+    }
+
+    private Order order(Patient patient, Date encounterDatetime, Date visitStopDatetime) {
+        Visit visit = new Visit();
+        visit.setStartDatetime(encounterDatetime);
+        visit.setStopDatetime(visitStopDatetime);
+        Encounter encounter = new Encounter();
+        encounter.setPatient(patient);
+        encounter.setVisit(visit);
+        encounter.setEncounterDatetime(encounterDatetime);
+        encounter.setLocation(consultationLocation);
+        TestOrder order = new TestOrder();
+        order.setPatient(patient);
+        order.setEncounter(encounter);
+        service.orders.put(order.getUuid(), order);
+        return order;
     }
 
     private Encounter encounter(Patient patient, Visit visit, Location location, Concept serviceRequestedValue) {
@@ -1271,6 +1328,13 @@ public class QueueServiceImplTest {
         private List<Location> diagnosticLocations = new ArrayList<Location>();
 
         private Location configuredLaboratoryServicePoint;
+
+        private final Map<String, Order> orders = new HashMap<String, Order>();
+
+        @Override
+        protected Order getOrderByUuid(String orderUuid) {
+            return orders.get(orderUuid);
+        }
 
         @Override
         protected Location getConfiguredLaboratoryServicePoint() {

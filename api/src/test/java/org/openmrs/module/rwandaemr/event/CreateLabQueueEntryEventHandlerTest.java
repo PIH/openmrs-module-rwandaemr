@@ -1,6 +1,7 @@
 package org.openmrs.module.rwandaemr.event;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -13,18 +14,22 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import javax.transaction.Status;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openmrs.DrugOrder;
-import org.openmrs.Encounter;
 import org.openmrs.Order;
 import org.openmrs.OpenmrsObject;
 import org.openmrs.OrderType;
 import org.openmrs.Patient;
 import org.openmrs.TestOrder;
+import org.openmrs.module.pihapps.orders.LabOrderConfig;
 import org.openmrs.module.rwandaemr.queue.QueueService;
 
 public class CreateLabQueueEntryEventHandlerTest {
+
+	private static final String REASON = CreateLabQueueEntryEventHandler.REASON;
 
 	private QueueService queueService;
 
@@ -45,39 +50,31 @@ public class CreateLabQueueEntryEventHandlerTest {
 		handler = handler(labTestOrderType);
 	}
 
-	private CreateLabQueueEntryEventHandler handler(final OrderType labOrderType) {
-		return new CreateLabQueueEntryEventHandler() {
-			@Override
-			QueueService getQueueService() {
-				return queueService;
-			}
+	private CreateLabQueueEntryEventHandler handler(OrderType labOrderType) {
+		LabOrderConfig labOrderConfig = mock(LabOrderConfig.class);
+		when(labOrderConfig.getLabTestOrderType()).thenReturn(labOrderType);
+		return new CreateLabQueueEntryEventHandler(labOrderConfig, queueService);
+	}
 
-			@Override
-			OrderType getLabTestOrderType() {
-				return labOrderType;
-			}
-		};
+	private void committed(CreateLabQueueEntryEventHandler handler, OpenmrsObjectEvent... events) {
+		handler.afterTransactionCompletion(1, Arrays.asList(events), Status.STATUS_COMMITTED);
 	}
 
 	@Test
 	public void shouldOnlyQueuePatientsForLabTestOrders() {
-		Patient labPatient = patient("p1");
-		Patient radiologyPatient = patient("p2");
-		Patient pathologyPatient = patient("p3");
-		handler.beforeTransactionCompletion(1, Arrays.asList(
-				created(testOrder(radiologyPatient, null, Order.Action.NEW, radiologyOrderType)),
-				created(testOrder(pathologyPatient, null, Order.Action.NEW, pathologyOrderType)),
-				created(testOrder(labPatient, null, Order.Action.NEW))));
+		TestOrder radiologyOrder = testOrder(patient("p2"), Order.Action.NEW, radiologyOrderType);
+		TestOrder pathologyOrder = testOrder(patient("p3"), Order.Action.NEW, pathologyOrderType);
+		TestOrder labOrder = testOrder(patient("p1"), Order.Action.NEW);
+		committed(handler, created(radiologyOrder), created(pathologyOrder), created(labOrder));
 
-		verify(queueService).addPatientToLaboratoryQueue(eq(labPatient), any(), any());
-		verify(queueService, never()).addPatientToLaboratoryQueue(eq(radiologyPatient), any(), any());
-		verify(queueService, never()).addPatientToLaboratoryQueue(eq(pathologyPatient), any(), any());
+		verify(queueService).sendPatientToLaboratoryForOrder(labOrder.getUuid(), REASON);
+		verify(queueService, never()).sendPatientToLaboratoryForOrder(eq(radiologyOrder.getUuid()), any());
+		verify(queueService, never()).sendPatientToLaboratoryForOrder(eq(pathologyOrder.getUuid()), any());
 	}
 
 	@Test
 	public void shouldQueueNobodyIfTheLabTestOrderTypeIsNotKnown() {
-		handler(null).beforeTransactionCompletion(1, Collections.singletonList(
-				created(testOrder(patient("p1"), null, Order.Action.NEW))));
+		committed(handler(null), created(testOrder(patient("p1"), Order.Action.NEW)));
 
 		verifyNoInteractions(queueService);
 	}
@@ -85,26 +82,21 @@ public class CreateLabQueueEntryEventHandlerTest {
 	@Test
 	public void shouldQueuePatientOnceForSeveralNewTestOrders() {
 		Patient patient = patient("p1");
-		Encounter encounter = new Encounter();
-		List<OpenmrsObjectEvent> events = Arrays.asList(
-				created(testOrder(patient, encounter, Order.Action.NEW)),
-				created(testOrder(patient, encounter, Order.Action.NEW)));
+		TestOrder first = testOrder(patient, Order.Action.NEW);
+		committed(handler, created(first), created(testOrder(patient, Order.Action.NEW)));
 
-		handler.beforeTransactionCompletion(1, events);
-
-		verify(queueService, times(1)).addPatientToLaboratoryQueue(patient, encounter, CreateLabQueueEntryEventHandler.REASON);
+		verify(queueService, times(1)).sendPatientToLaboratoryForOrder(anyString(), any());
+		verify(queueService).sendPatientToLaboratoryForOrder(first.getUuid(), REASON);
 	}
 
 	@Test
 	public void shouldQueueEachPatientWithNewTestOrders() {
-		Patient p1 = patient("p1");
-		Patient p2 = patient("p2");
-		handler.beforeTransactionCompletion(1, Arrays.asList(
-				created(testOrder(p1, null, Order.Action.NEW)),
-				created(testOrder(p2, null, Order.Action.NEW))));
+		TestOrder o1 = testOrder(patient("p1"), Order.Action.NEW);
+		TestOrder o2 = testOrder(patient("p2"), Order.Action.NEW);
+		committed(handler, created(o1), created(o2));
 
-		verify(queueService).addPatientToLaboratoryQueue(eq(p1), any(), any());
-		verify(queueService).addPatientToLaboratoryQueue(eq(p2), any(), any());
+		verify(queueService).sendPatientToLaboratoryForOrder(o1.getUuid(), REASON);
+		verify(queueService).sendPatientToLaboratoryForOrder(o2.getUuid(), REASON);
 	}
 
 	@Test
@@ -112,29 +104,33 @@ public class CreateLabQueueEntryEventHandlerTest {
 		Patient patient = patient("p1");
 		DrugOrder drugOrder = new DrugOrder();
 		drugOrder.setPatient(patient);
-		List<OpenmrsObjectEvent> events = Arrays.asList(
-				created(testOrder(patient, null, Order.Action.DISCONTINUE)),
-				created(drugOrder),
-				new OpenmrsObjectEvent(testOrder(patient, null, Order.Action.NEW), OpenmrsObjectEvent.Operation.UPDATE, 1));
+		committed(handler, created(testOrder(patient, Order.Action.DISCONTINUE)), created(drugOrder),
+				new OpenmrsObjectEvent(testOrder(patient, Order.Action.NEW), OpenmrsObjectEvent.Operation.UPDATE, 1));
+		handler.afterTransactionCompletion(2, Collections.singletonList(created(testOrder(patient, Order.Action.NEW))),
+				Status.STATUS_COMMITTED);
+
+		verifyNoInteractions(queueService);
+	}
+
+	@Test
+	public void shouldDoNothingUntilTheOrderIsCommitted() {
+		List<OpenmrsObjectEvent> events = Collections.singletonList(created(testOrder(patient("p1"), Order.Action.NEW)));
 
 		handler.beforeTransactionCompletion(1, events);
-		handler.beforeTransactionCompletion(2, Collections.singletonList(created(testOrder(patient, null, Order.Action.NEW))));
+		handler.afterTransactionCompletion(1, events, Status.STATUS_ROLLEDBACK);
 
 		verifyNoInteractions(queueService);
 	}
 
 	@Test
 	public void shouldNotPropagateQueueFailures() {
-		Patient p1 = patient("p1");
-		Patient p2 = patient("p2");
-		when(queueService.addPatientToLaboratoryQueue(eq(p1), any(), any())).thenThrow(new RuntimeException("boom"));
+		TestOrder o1 = testOrder(patient("p1"), Order.Action.NEW);
+		TestOrder o2 = testOrder(patient("p2"), Order.Action.NEW);
+		when(queueService.sendPatientToLaboratoryForOrder(eq(o1.getUuid()), any())).thenThrow(new RuntimeException("boom"));
 
-		handler.beforeTransactionCompletion(1, Arrays.asList(
-				created(testOrder(p1, null, Order.Action.NEW)),
-				created(testOrder(p2, null, Order.Action.NEW))));
+		committed(handler, created(o1), created(o2));
 
-		verify(queueService).addPatientToLaboratoryQueue(eq(p2), any(), any());
-		verify(queueService, never()).getLaboratoryServicePoint();
+		verify(queueService).sendPatientToLaboratoryForOrder(o2.getUuid(), REASON);
 	}
 
 	private Patient patient(String uuid) {
@@ -143,14 +139,13 @@ public class CreateLabQueueEntryEventHandlerTest {
 		return patient;
 	}
 
-	private TestOrder testOrder(Patient patient, Encounter encounter, Order.Action action) {
-		return testOrder(patient, encounter, action, labTestOrderType);
+	private TestOrder testOrder(Patient patient, Order.Action action) {
+		return testOrder(patient, action, labTestOrderType);
 	}
 
-	private TestOrder testOrder(Patient patient, Encounter encounter, Order.Action action, OrderType orderType) {
+	private TestOrder testOrder(Patient patient, Order.Action action, OrderType orderType) {
 		TestOrder order = new TestOrder();
 		order.setPatient(patient);
-		order.setEncounter(encounter);
 		order.setAction(action);
 		order.setOrderType(orderType);
 		return order;

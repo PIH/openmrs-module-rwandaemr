@@ -12,22 +12,26 @@ import org.openmrs.Order;
 import org.openmrs.OrderType;
 import org.openmrs.Patient;
 import org.openmrs.TestOrder;
-import org.openmrs.api.context.Context;
 import org.openmrs.module.pihapps.orders.LabOrderConfig;
 import org.openmrs.module.rwandaemr.queue.QueueService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
+import javax.transaction.Status;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Watches for new lab test orders and adds the patient to the Laboratory service point queue,
- * unless the patient is already actively queued there.
+ * Watches for new lab test orders and sends the patient to the Laboratory service point queue
+ * ({@link QueueService#sendPatientToLaboratoryForOrder(String, String)}).
  * Only orders of the lab test order type (pihapps.labs.labOrderType, see {@link LabOrderConfig}) count:
  * radiology, pathology and other test orders do not send the patient to the Laboratory.
+ * This runs once the order is committed, and the queue work is done in a transaction of its own, so it can never
+ * block or roll back saving the order.
  * This replaces the former behavior of creating a mohappointment Laboratory appointment.
  */
 @Component
@@ -37,23 +41,31 @@ public class CreateLabQueueEntryEventHandler implements OpenmrsObjectEventHandle
 
 	static final String REASON = "Laboratory test ordered";
 
+	private final LabOrderConfig labOrderConfig;
+
+	private final QueueService queueService;
+
+	@Autowired
+	public CreateLabQueueEntryEventHandler(LabOrderConfig labOrderConfig, @Qualifier("queueService") QueueService queueService) {
+		this.labOrderConfig = labOrderConfig;
+		this.queueService = queueService;
+	}
+
 	@Override
-	public void beforeTransactionCompletion(int transactionDepth, List<OpenmrsObjectEvent> events) {
-		log.trace("beforeTransactionCompletion.  transactionDepth = {}; events = {}", transactionDepth, events);
-		if (transactionDepth != 1 || events == null) {
+	public void afterTransactionCompletion(int transactionDepth, List<OpenmrsObjectEvent> events, int status) {
+		log.trace("afterTransactionCompletion.  transactionDepth = {}; events = {}; status = {}", transactionDepth, events, status);
+		if (transactionDepth != 1 || status != Status.STATUS_COMMITTED || events == null) {
 			return;
 		}
 		Map<Patient, TestOrder> firstOrderByPatient = getNewTestOrdersByPatient(events);
-		if (firstOrderByPatient.isEmpty()) {
-			return;
-		}
 		for (Map.Entry<Patient, TestOrder> entry : firstOrderByPatient.entrySet()) {
 			try {
-				getQueueService().addPatientToLaboratoryQueue(entry.getKey(), entry.getValue().getEncounter(), REASON);
+				queueService.sendPatientToLaboratoryForOrder(entry.getValue().getUuid(), REASON);
 			}
-			catch (Exception e) {
-				// Never block saving the order because of the queue
-				log.error("Unable to add patient {} to the laboratory queue", entry.getKey(), e);
+			catch (RuntimeException e) {
+				// The order is already saved; only the queue entry is missing
+				log.error("Unable to send patient {} to the laboratory queue for order {}", entry.getKey().getUuid(),
+						entry.getValue().getUuid(), e);
 			}
 		}
 	}
@@ -92,16 +104,11 @@ public class CreateLabQueueEntryEventHandler implements OpenmrsObjectEventHandle
 	 */
 	OrderType getLabTestOrderType() {
 		try {
-			List<LabOrderConfig> configs = Context.getRegisteredComponents(LabOrderConfig.class);
-			return configs.isEmpty() ? null : configs.get(0).getLabTestOrderType();
+			return labOrderConfig.getLabTestOrderType();
 		}
-		catch (Exception e) {
+		catch (RuntimeException e) {
 			log.warn("Unable to find the lab test order type", e);
 			return null;
 		}
-	}
-
-	QueueService getQueueService() {
-		return Context.getService(QueueService.class);
 	}
 }

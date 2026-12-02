@@ -21,6 +21,7 @@ import org.openmrs.Concept;
 import org.openmrs.Encounter;
 import org.openmrs.Location;
 import org.openmrs.Obs;
+import org.openmrs.Order;
 import org.openmrs.Patient;
 import org.openmrs.Provider;
 import org.openmrs.User;
@@ -34,6 +35,7 @@ import org.openmrs.module.rwandaemr.queue.dao.QueueDao;
 import org.openmrs.module.rwandaemr.queue.model.QueueEntry;
 import org.openmrs.module.rwandaemr.queue.model.QueueServicePointConceptMap;
 import org.openmrs.module.rwandaemr.queue.model.QueueStatusHistory;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
@@ -135,103 +137,123 @@ public class QueueServiceImpl extends BaseOpenmrsService implements QueueService
     }
 
     @Override
-    @Transactional
-    public QueueEntry addPatientToLaboratoryQueue(Patient patient, Encounter encounter, String reason) {
-        try {
-            if (patient == null) {
-                log.warn("Skipping laboratory queue creation because patient is null");
-                return null;
-            }
-            Location laboratory = getLaboratoryServicePoint();
-            if (laboratory == null) {
-                log.warn("Skipping laboratory queue creation for patient " + patient.getUuid()
-                        + " because no Laboratory login-location service point is configured. Set global property "
-                        + LABORATORY_SERVICE_POINT_GP);
-                return null;
-            }
-
-            Date now = new Date();
-            QueueEntry activeLabEntry = getActiveQueueEntry(patient, laboratory, now);
-            if (activeLabEntry != null) {
-                log.info("Patient " + patient.getUuid() + " is already in the laboratory queue: "
-                        + activeLabEntry.getUuid());
-                return activeLabEntry;
-            }
-
-            Visit visit = encounter == null ? null : encounter.getVisit();
-            QueueEntry sourceEntry = visit == null ? null : getActiveQueueEntry(visit);
-            if (sourceEntry == null) {
-                sourceEntry = getActiveQueueEntry(patient, now);
-            }
-            if (sourceEntry != null && sourceEntry.getPatient() != null && !patient.equals(sourceEntry.getPatient())) {
-                sourceEntry = null;
-            }
-
-            QueueEntry labEntry = new QueueEntry();
-            labEntry.setUuid(UUID.randomUUID().toString());
-            labEntry.setPatient(patient);
-            labEntry.setServicePoint(laboratory);
-            labEntry.setSessionLocation(laboratory);
-            labEntry.setTransferReason(StringUtils.trimToNull(reason));
-            labEntry.setStatus(QueueStatus.WAITING);
-            labEntry.setArrivalTime(now);
-            if (sourceEntry != null) {
-                labEntry.setVisit(sourceEntry.getVisit() != null ? sourceEntry.getVisit() : visit);
-                labEntry.setEncounter(sourceEntry.getEncounter() != null ? sourceEntry.getEncounter() : encounter);
-                labEntry.setEncounterLocation(sourceEntry.getEncounterLocation());
-                // If the patient is currently at another diagnostic point, they return to where that one came from
-                labEntry.setPreviousServicePoint(isDiagnosticServicePoint(sourceEntry.getServicePoint())
-                        ? sourceEntry.getPreviousServicePoint() : sourceEntry.getServicePoint());
-                labEntry.setServiceRequestedConcept(sourceEntry.getServiceRequestedConcept());
-                labEntry.setPriority(sourceEntry.getPriority() == null ? QueuePriority.NORMAL : sourceEntry.getPriority());
-            }
-            else {
-                labEntry.setVisit(visit);
-                labEntry.setEncounter(encounter);
-                labEntry.setEncounterLocation(encounter == null ? null : encounter.getLocation());
-                labEntry.setPriority(QueuePriority.NORMAL);
-            }
-            labEntry.setQueueNumber(generateQueueNumber(laboratory, now));
-            setCreationMetadata(labEntry, now);
-            dao.saveQueueEntry(labEntry);
-            createQueueStatusHistory(labEntry, null, QueueStatus.WAITING, labEntry.getTransferReason());
-            log.info("Created laboratory queue entry " + labEntry.getQueueNumber() + " for patient " + patient.getUuid());
-            return labEntry;
-        }
-        catch (RuntimeException e) {
-            log.error("Laboratory queue creation failed for patient " + (patient == null ? "null" : patient.getUuid()), e);
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public QueueEntry sendPatientToLaboratoryForOrder(String orderUuid, String reason) {
+        Order order = getOrderByUuid(orderUuid);
+        if (order == null || Boolean.TRUE.equals(order.getVoided())) {
+            log.warn("Not sending the patient to the laboratory: order " + orderUuid + " not found or voided");
             return null;
         }
+        Date now = new Date();
+        if (isEnteredAfterTheFact(order, now)) {
+            log.info("Not sending the patient to the laboratory for order " + orderUuid
+                    + ": its encounter is not today, or its visit has ended");
+            return null;
+        }
+        return addPatientToLaboratoryQueue(order.getPatient(), order.getEncounter(), reason);
+    }
+
+    /**
+     * An order entered after the fact (back-entry of paper records, an earlier or closed visit) does not send
+     * the patient to the Laboratory today.
+     * @return true if the order's encounter (or, without one, its activation date) is not today,
+     * or its visit has ended
+     */
+    protected boolean isEnteredAfterTheFact(Order order, Date now) {
+        Encounter encounter = order.getEncounter();
+        Date date = encounter != null ? encounter.getEncounterDatetime() : order.getDateActivated();
+        if (date != null && !startOfDay(date).equals(startOfDay(now))) {
+            return true;
+        }
+        Visit visit = encounter == null ? null : encounter.getVisit();
+        return visit != null && visit.getStopDatetime() != null && !visit.getStopDatetime().after(now);
+    }
+
+    @Override
+    @Transactional
+    public QueueEntry addPatientToLaboratoryQueue(Patient patient, Encounter encounter, String reason) {
+        if (patient == null) {
+            throw new IllegalArgumentException("Patient is required");
+        }
+        reason = StringUtils.trimToNull(reason);
+        if (reason == null) {
+            throw new IllegalArgumentException("Reason is required");
+        }
+        Location laboratory = getLaboratoryServicePoint();
+        if (laboratory == null) {
+            log.warn("Not sending patient " + patient.getUuid() + " to the laboratory: global property "
+                    + LABORATORY_SERVICE_POINT_GP + " is not set to the uuid of the Laboratory login location");
+            return null;
+        }
+
+        Date now = new Date();
+        QueueEntry activeLabEntry = getActiveQueueEntry(patient, laboratory, now);
+        if (activeLabEntry != null) {
+            log.info("Patient " + patient.getUuid() + " is already in the laboratory queue: " + activeLabEntry.getUuid());
+            return activeLabEntry;
+        }
+
+        Visit visit = encounter == null ? null : encounter.getVisit();
+        QueueEntry sourceEntry = visit == null ? null : getActiveQueueEntry(visit);
+        if (sourceEntry == null) {
+            sourceEntry = getActiveQueueEntry(patient, now);
+        }
+        if (sourceEntry != null && sourceEntry.getPatient() != null && !patient.equals(sourceEntry.getPatient())) {
+            sourceEntry = null;
+        }
+        if (sourceEntry != null) {
+            if (laboratory.equals(sourceEntry.getServicePoint())) {
+                return sourceEntry;
+            }
+            // The same as a manual "send to lab" from the queue: the current entry is updated too
+            QueueEntry labEntry = transferPatient(sourceEntry, laboratory, reason, null);
+            log.info("Sent patient " + patient.getUuid() + " to the laboratory from " + sourceEntry.getServicePoint());
+            return labEntry;
+        }
+
+        // Not in the queue today (for example an inpatient): a Laboratory entry of its own
+        QueueEntry labEntry = new QueueEntry();
+        labEntry.setUuid(UUID.randomUUID().toString());
+        labEntry.setPatient(patient);
+        labEntry.setServicePoint(laboratory);
+        labEntry.setSessionLocation(laboratory);
+        labEntry.setTransferReason(reason);
+        labEntry.setStatus(QueueStatus.WAITING);
+        labEntry.setArrivalTime(now);
+        labEntry.setVisit(visit);
+        labEntry.setEncounter(encounter);
+        labEntry.setEncounterLocation(encounter == null ? null : encounter.getLocation());
+        labEntry.setPriority(QueuePriority.NORMAL);
+        labEntry.setQueueNumber(generateQueueNumber(laboratory, now));
+        setCreationMetadata(labEntry, now);
+        dao.saveQueueEntry(labEntry);
+        createQueueStatusHistory(labEntry, null, QueueStatus.WAITING, reason);
+        log.info("Created laboratory queue entry " + labEntry.getQueueNumber() + " for patient " + patient.getUuid());
+        return labEntry;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Location getLaboratoryServicePoint() {
         Location configured = getConfiguredLaboratoryServicePoint();
-        if (configured != null) {
-            if (isLoginLocation(configured)) {
-                return configured;
-            }
+        if (configured == null) {
+            return null;
+        }
+        if (!isLoginLocation(configured)) {
             log.warn("Global property " + LABORATORY_SERVICE_POINT_GP + " points to a location that is not tagged as Login Location: "
                     + configured.getName());
             return null;
         }
-        Location match = null;
-        for (Location location : getServicePointLocations()) {
-            if (isLaboratoryServicePoint(location)) {
-                if (match != null) {
-                    log.warn("More than one login location looks like the Laboratory (" + match.getName() + ", "
-                            + location.getName() + "). Set global property " + LABORATORY_SERVICE_POINT_GP);
-                    return null;
-                }
-                match = location;
-            }
-        }
-        return match;
+        return configured;
+    }
+
+    protected Order getOrderByUuid(String orderUuid) {
+        return orderUuid == null ? null : Context.getOrderService().getOrderByUuid(orderUuid);
     }
 
     /**
-     * @return the location configured in rwandaemr.queue.laboratoryServicePoint (UUID, ID or name), or null
+     * @return the location configured in rwandaemr.queue.laboratoryServicePoint, or null. The expected value is the
+     * location uuid, as for the other service point global properties; an ID or a name is still accepted
      */
     protected Location getConfiguredLaboratoryServicePoint() {
         String value = StringUtils.trimToNull(Context.getAdministrationService().getGlobalProperty(LABORATORY_SERVICE_POINT_GP));

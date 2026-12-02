@@ -232,7 +232,7 @@
 		<property>rwandaemr.queue.laboratoryServicePoint</property>
 		<defaultValue></defaultValue>
 		<description>
-			Location UUID, ID, or name of the Laboratory login-location service point. When blank, locations named Lab or containing Laboratory are treated as Laboratory.
+			UUID of the Laboratory login-location service point (an ID or a name is also accepted). New lab test orders send the patient to this queue; when it is blank, nobody is sent automatically and a warning is logged. When blank, locations named Lab or containing Laboratory are still treated as the Laboratory in the queue pages.
 		</description>
 	</globalProperty>
 
