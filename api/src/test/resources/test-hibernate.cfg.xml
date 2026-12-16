@@ -9,5 +9,6 @@
         <mapping resource="Queue.hbm.xml"/>
         <mapping resource="RwandaEmrAppointment.hbm.xml"/>
         <mapping resource="RhipInsurance.hbm.xml"/>
+        <mapping resource="Pathology.hbm.xml"/>
     </session-factory>
 </hibernate-configuration>

@@ -1,9 +1,18 @@
 package org.openmrs.module.rwandaemr.pathology;
 
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.openmrs.Encounter;
+import org.openmrs.Patient;
+import org.openmrs.PersonAttribute;
+import org.openmrs.PersonAttributeType;
+import org.openmrs.module.rbcmessaging.api.RBCMessagingService;
+import org.openmrs.module.rwandaemr.RwandaEmrConfig;
+import org.openmrs.module.rwandaemr.sms.SmsMessageFormatter;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.openmrs.Order;
 import org.openmrs.OrderType;
 import org.openmrs.TestOrder;
@@ -16,13 +25,17 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Moves pathology requests through the lab.  A request is the encounter of the request form, and its tests are the
- * pathology orders of that encounter.  The lab receives or rejects the specimen, then grosses and processes it; the
- * pathologist signs out the report.  Each change sets the fulfiller status of the orders, and receiving the specimen
- * gives the case its accession number.
+ * pathology orders of that encounter.  The lab receives or rejects the specimen from the queue; grossing, processing,
+ * additional stains and sending for review are recorded from the results saved on the pathology report, and a
+ * pathologist signs the case out from the queue once its report is saved.  Each change sets the
+ * fulfiller status of the orders, and receiving the specimen gives the case its accession number.
  */
 @Component
 public class PathologyCaseService {
@@ -104,22 +117,171 @@ public class PathologyCaseService {
 	}
 
 	/**
-	 * Moves the case to a step of the lab's work: grossed, processed or additional stains
+	 * Records the results saved on the pathology report of the case, and moves the case to each step the results show
+	 * was done: grossed, processed, additional stains, then sent for review.  A case never moves back, so results removed
+	 * from the report later leave the case where it is.  Results that need a step not recorded yet record it too: slides
+	 * are processed before stains or review.  Saving the report never signs the case out: see {@link #signOut}.
+	 * @param request the request encounter of the case
+	 * @param report the report encounter
+	 * @param stepsWithResults the steps the report has results for
 	 * @return the case
 	 */
 	@Transactional
-	public PathologyCase moveTo(Encounter encounter, PathologyStatus status) {
-		if (status != PathologyStatus.GROSSED && status != PathologyStatus.PROCESSED
-				&& status != PathologyStatus.ADDITIONAL_STAINS) {
-			throw new IllegalArgumentException("A case cannot be moved to " + status.getLabel() + " this way");
+	public PathologyCase recordReport(Encounter request, Encounter report, Set<PathologyStatus> stepsWithResults) {
+		if (!hasPrivilege(PathologyConfig.PRIVILEGE_PROCESS_SPECIMENS) && !hasPrivilege(PathologyConfig.PRIVILEGE_SIGN_OUT)) {
+			throw new APIAuthenticationException("You do not have permission to do this: "
+					+ PathologyConfig.PRIVILEGE_PROCESS_SPECIMENS + " or " + PathologyConfig.PRIVILEGE_SIGN_OUT);
 		}
-		checkPrivilege(PathologyConfig.PRIVILEGE_PROCESS_SPECIMENS);
-		List<TestOrder> orders = getOrdersToMove(encounter, status);
+		PathologyCase pathologyCase = getCase(request);
+		if (pathologyCase == null || pathologyCase.getStatus() == PathologyStatus.REJECTED) {
+			throw new IllegalStateException("The lab has not received the specimen of this request");
+		}
+		// A report that was voided no longer reports the case, which can then be reported again
+		if (pathologyCase.getReportEncounterId() == null) {
+			pathologyCase.setReportEncounter(report);
+			caseRepository.saveReportEncounter(pathologyCase);
+		}
+		else if (!pathologyCase.getReportEncounterId().equals(report.getEncounterId())) {
+			throw new IllegalStateException("Case " + pathologyCase.getAccessionNumber() + " already has a pathology report");
+		}
+		List<TestOrder> orders = getActiveOrders(request);
+		for (PathologyStatus step : getStepsToRecord(stepsWithResults)) {
+			if (pathologyCase.getStatus().canMoveTo(step)) {
+				pathologyCase.setStatus(step);
+				caseRepository.saveCase(pathologyCase);
+				updateOrders(orders, pathologyCase, null);
+			}
+		}
+		return pathologyCase;
+	}
+
+	/**
+	 * @return the steps to record for the results of a report, in the order of the lab's work
+	 */
+	List<PathologyStatus> getStepsToRecord(Set<PathologyStatus> stepsWithResults) {
+		Set<PathologyStatus> steps = EnumSet.noneOf(PathologyStatus.class);
+		for (PathologyStatus step : stepsWithResults) {
+			if (step.isRecordedFromReport()) {
+				steps.add(step);
+			}
+		}
+		if (steps.contains(PathologyStatus.ADDITIONAL_STAINS) || steps.contains(PathologyStatus.SENT_FOR_REVIEW)) {
+			steps.add(PathologyStatus.PROCESSED);
+		}
+		return new ArrayList<PathologyStatus>(steps);
+	}
+
+	/**
+	 * Signs the case out: a pathologist validates its report, which becomes final.  Clinicians can see the report from
+	 * then on, and only a pathologist can change it.
+	 * @return the case
+	 */
+	@Transactional
+	public PathologyCase signOut(Encounter encounter) {
+		checkPrivilege(PathologyConfig.PRIVILEGE_SIGN_OUT);
+		List<TestOrder> orders = getOrdersToMove(encounter, PathologyStatus.SIGNED_OUT);
 		PathologyCase pathologyCase = getCase(encounter);
-		pathologyCase.setStatus(status);
+		if (pathologyCase.getReportEncounterId() == null) {
+			throw new IllegalStateException("Enter the results on the pathology report before signing the case out");
+		}
+		pathologyCase.setStatus(PathologyStatus.SIGNED_OUT);
 		caseRepository.saveCase(pathologyCase);
 		updateOrders(orders, pathologyCase, null);
+		log.info("Pathology case " + pathologyCase.getAccessionNumber() + " signed out");
+		notifyPatientOnceSignedOut(encounter.getEncounterId());
 		return pathologyCase;
+	}
+
+	/**
+	 * Tells the patient their result is available once the sign out is saved, so that a failed SMS never undoes it
+	 */
+	private void notifyPatientOnceSignedOut(Integer encounterId) {
+		if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+			getSelf().notifyPatientOfResult(encounterId);
+			return;
+		}
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void afterCommit() {
+				try {
+					getSelf().notifyPatientOfResult(encounterId);
+				}
+				catch (RuntimeException e) {
+					log.error("Unable to tell the patient of request " + encounterId + " that the pathology result is available", e);
+				}
+			}
+		});
+	}
+
+	/**
+	 * Sends the patient the SMS that their result is available (rwandaemr.pathology.resultSmsTemplate), once, for a
+	 * signed out case, through rbcmessaging and the server's SMS gateway.  Records when it was sent, or why it failed.
+	 */
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public void notifyPatientOfResult(Integer encounterId) {
+		Encounter encounter = Context.getEncounterService().getEncounter(encounterId);
+		PathologyCase pathologyCase = encounter == null ? null : getCase(encounter);
+		String template = pathologyConfig.getResultSmsTemplate();
+		if (pathologyCase == null || pathologyCase.getStatus() != PathologyStatus.SIGNED_OUT
+				|| pathologyCase.getDatePatientNotified() != null || template == null) {
+			return;
+		}
+		Patient patient = encounter.getPatient();
+		String phoneNumber = normalizePhone(getPhoneNumber(patient));
+		try {
+			if (phoneNumber == null) {
+				throw new IllegalStateException("The patient has no valid mobile phone number");
+			}
+			String name = patient.getPersonName() == null ? "" : patient.getPersonName().getFullName();
+			sendSms(phoneNumber, appendHospitalName(template.replace("{patientName}", name), encounter));
+			pathologyCase.setDatePatientNotified(new Date());
+			pathologyCase.setPatientNotificationError(null);
+			log.info("Patient of pathology case " + pathologyCase.getAccessionNumber() + " told the result is available");
+		}
+		catch (RuntimeException e) {
+			log.warn("Unable to send the pathology result SMS of case " + pathologyCase.getAccessionNumber(), e);
+			pathologyCase.setPatientNotificationError(StringUtils.abbreviate(
+					StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName()), 255));
+		}
+		caseRepository.savePatientNotification(pathologyCase);
+	}
+
+	/**
+	 * @return the patient's phone number as 2507XXXXXXXX, or null if it is not a Rwandan mobile number
+	 */
+	static String normalizePhone(String phoneNumber) {
+		String digits = phoneNumber == null ? "" : phoneNumber.replaceAll("[^0-9]", "");
+		if (digits.startsWith("250") && digits.length() == 12) {
+			return digits;
+		}
+		if (digits.startsWith("0") && digits.length() == 10) {
+			return "250" + digits.substring(1);
+		}
+		if (digits.startsWith("7") && digits.length() == 9) {
+			return "250" + digits;
+		}
+		return null;
+	}
+
+	protected String getPhoneNumber(Patient patient) {
+		PersonAttributeType type = Context.getRegisteredComponents(RwandaEmrConfig.class).get(0).getTelephoneNumber();
+		PersonAttribute attribute = type == null || patient == null ? null : patient.getAttribute(type);
+		return attribute == null ? null : attribute.getValue();
+	}
+
+	protected String appendHospitalName(String message, Encounter encounter) {
+		return new SmsMessageFormatter().appendHospitalName(message, encounter.getLocation());
+	}
+
+	protected void sendSms(String phoneNumber, String message) {
+		Context.getService(RBCMessagingService.class).sendSms(phoneNumber, message);
+	}
+
+	/**
+	 * This service with its transactions, to call from a transaction synchronization
+	 */
+	protected PathologyCaseService getSelf() {
+		return Context.getRegisteredComponents(PathologyCaseService.class).get(0);
 	}
 
 	/**
@@ -200,8 +362,12 @@ public class PathologyCaseService {
 	}
 
 	protected void checkPrivilege(String privilege) {
-		if (!Context.hasPrivilege(privilege)) {
+		if (!hasPrivilege(privilege)) {
 			throw new APIAuthenticationException("You do not have permission to do this: " + privilege);
 		}
+	}
+
+	protected boolean hasPrivilege(String privilege) {
+		return Context.hasPrivilege(privilege);
 	}
 }

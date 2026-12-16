@@ -21,7 +21,7 @@ import org.openmrs.module.rwandaemr.billing.OrderPaymentLookup;
 import org.openmrs.module.rwandaemr.billing.OrderPaymentLookup.OrderPayment;
 import org.openmrs.module.rwandaemr.pathology.PathologyCase;
 import org.openmrs.module.rwandaemr.pathology.PathologyCaseRepository;
-import org.openmrs.module.rwandaemr.pathology.PathologyCaseRepository.StatusChange;
+import org.openmrs.module.rwandaemr.pathology.PathologyCaseStatusChange;
 import org.openmrs.module.rwandaemr.pathology.PathologyConfig;
 import org.openmrs.module.rwandaemr.pathology.PathologyStatus;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -97,14 +97,14 @@ public class PathologyQueueService {
 		if (orderType == null) {
 			return ret;
 		}
-		ret.put("ordersOfType", count(session, "o.order_type_id = :orderTypeId", orderType, null, null));
-		ret.put("activeOrdersOfType", count(session, "o.order_type_id = :orderTypeId and o.voided = 0 " +
-				"and o.order_action <> 'DISCONTINUE'", orderType, null, null));
-		ret.put("activeOrdersOfTypeInRange", count(session, "o.order_type_id = :orderTypeId and o.voided = 0 " +
-				"and o.order_action <> 'DISCONTINUE' and o.date_created between :fromDate and :toDate", orderType, fromDate, toDate));
-		ret.put("latestOrderOfType", String.valueOf(session.createSQLQuery(
-				"select max(o.date_created) from orders o where o.order_type_id = :orderTypeId")
-				.setParameter("orderTypeId", orderType.getOrderTypeId()).uniqueResult()));
+		ret.put("ordersOfType", count(session, "o.orderType = :orderType", orderType, null, null));
+		ret.put("activeOrdersOfType", count(session, "o.orderType = :orderType and o.voided = false " +
+				"and o.action <> :discontinue", orderType, null, null));
+		ret.put("activeOrdersOfTypeInRange", count(session, "o.orderType = :orderType and o.voided = false " +
+				"and o.action <> :discontinue and o.dateCreated between :fromDate and :toDate", orderType, fromDate, toDate));
+		ret.put("latestOrderOfType", String.valueOf(session.createQuery(
+				"select max(o.dateCreated) from Order o where o.orderType = :orderType")
+				.setParameter("orderType", orderType).uniqueResult()));
 		List<TestOrder> orders = getPathologyOrders(fromDate, toDate, true);
 		ret.put("testOrdersFound", orders.size());
 		ret.put("requestRows", toRows(orders).size());
@@ -112,8 +112,11 @@ public class PathologyQueueService {
 	}
 
 	private Object count(org.hibernate.Session session, String where, OrderType orderType, Date fromDate, Date toDate) {
-		NativeQuery<?> query = session.createSQLQuery("select count(*) from orders o where " + where);
-		query.setParameter("orderTypeId", orderType.getOrderTypeId());
+		org.hibernate.query.Query<?> query = session.createQuery("select count(o) from Order o where " + where);
+		query.setParameter("orderType", orderType);
+		if (where.contains(":discontinue")) {
+			query.setParameter("discontinue", Order.Action.DISCONTINUE);
+		}
 		if (fromDate != null) {
 			query.setParameter("fromDate", fromDate);
 			query.setParameter("toDate", toDate);
@@ -131,17 +134,12 @@ public class PathologyQueueService {
 		if (patient == null || orderType == null) {
 			return Collections.emptyList();
 		}
-		NativeQuery<?> query = dbSessionFactory.getHibernateSessionFactory().getCurrentSession().createSQLQuery(
-				"select o.order_id from orders o where o.voided = 0 and o.order_action <> 'DISCONTINUE' " +
-						"and o.order_type_id = :orderTypeId and o.patient_id = :patientId order by o.date_created, o.order_id");
-		query.setParameter("orderTypeId", orderType.getOrderTypeId());
-		query.setParameter("patientId", patient.getPatientId());
-		for (Object orderId : query.list()) {
-			Order order = orderService.getOrder(((Number) orderId).intValue());
-			if (order instanceof TestOrder) {
-				orders.add((TestOrder) order);
-			}
-		}
+		orders.addAll(session().createQuery("from TestOrder o where o.voided = false and o.action <> :discontinue " +
+						"and o.orderType = :orderType and o.patient = :patient order by o.dateCreated, o.orderId", TestOrder.class)
+				.setParameter("discontinue", Order.Action.DISCONTINUE)
+				.setParameter("orderType", orderType)
+				.setParameter("patient", patient)
+				.list());
 		return toRows(orders);
 	}
 
@@ -162,14 +160,14 @@ public class PathologyQueueService {
 		for (PathologyCase pathologyCase : cases.values()) {
 			caseIds.add(pathologyCase.getPathologyCaseId());
 		}
-		Map<Integer, List<StatusChange>> histories = caseRepository.getHistories(caseIds);
+		Map<Integer, List<PathologyCaseStatusChange>> histories = caseRepository.getHistories(caseIds);
 		Map<Integer, String> userNames = new HashMap<Integer, String>();
 
 		List<PathologyQueueRow> rows = new ArrayList<PathologyQueueRow>();
 		for (Map.Entry<Encounter, List<TestOrder>> request : requests.entrySet()) {
 			PathologyCase pathologyCase = cases.get(request.getKey().getEncounterId());
-			List<StatusChange> history = pathologyCase == null ? Collections.<StatusChange>emptyList() :
-					histories.getOrDefault(pathologyCase.getPathologyCaseId(), Collections.<StatusChange>emptyList());
+			List<PathologyCaseStatusChange> history = pathologyCase == null ? Collections.<PathologyCaseStatusChange>emptyList() :
+					histories.getOrDefault(pathologyCase.getPathologyCaseId(), Collections.<PathologyCaseStatusChange>emptyList());
 			rows.add(toRow(request.getKey(), request.getValue(), pathologyCase, history, payments, userNames));
 		}
 		return rows;
@@ -181,35 +179,34 @@ public class PathologyQueueService {
 		if (orderType == null) {
 			return ret;
 		}
-		String casesInLab = includeCasesInLab ? "or o.encounter_id in (select c.encounter_id from rwandaemr_pathology_case c " +
-				"where c.status in (:inLab)) " : "";
-		NativeQuery<?> query = dbSessionFactory.getHibernateSessionFactory().getCurrentSession().createSQLQuery(
-				"select o.order_id from orders o where o.voided = 0 and o.order_action <> 'DISCONTINUE' " +
-						"and o.order_type_id = :orderTypeId and (o.date_created between :fromDate and :toDate " +
-						casesInLab + ") order by o.date_created, o.order_id");
-		query.setParameter("orderTypeId", orderType.getOrderTypeId());
+		String casesInLab = includeCasesInLab ? "or o.encounter.encounterId in (select c.encounterId from PathologyCase c " +
+				"where c.voided = false and c.status in (:inLab)) " : "";
+		org.hibernate.query.Query<TestOrder> query = session().createQuery("from TestOrder o where o.voided = false " +
+				"and o.action <> :discontinue and o.orderType = :orderType and (o.dateCreated between :fromDate and :toDate " +
+				casesInLab + ") order by o.dateCreated, o.orderId", TestOrder.class);
+		query.setParameter("discontinue", Order.Action.DISCONTINUE);
+		query.setParameter("orderType", orderType);
 		query.setParameter("fromDate", fromDate);
 		query.setParameter("toDate", toDate);
 		if (includeCasesInLab) {
-			List<String> inLab = new ArrayList<String>();
+			List<PathologyStatus> inLab = new ArrayList<PathologyStatus>();
 			for (PathologyStatus status : PathologyStatus.values()) {
 				if (status.isInLab()) {
-					inLab.add(status.name());
+					inLab.add(status);
 				}
 			}
 			query.setParameterList("inLab", inLab);
 		}
-		for (Object orderId : query.list()) {
-			Order order = orderService.getOrder(((Number) orderId).intValue());
-			if (order instanceof TestOrder) {
-				ret.add((TestOrder) order);
-			}
-		}
+		ret.addAll(query.list());
 		return ret;
 	}
 
+	private org.hibernate.Session session() {
+		return dbSessionFactory.getHibernateSessionFactory().getCurrentSession();
+	}
+
 	PathologyQueueRow toRow(Encounter encounter, List<TestOrder> requestOrders, PathologyCase pathologyCase,
-							List<StatusChange> history, Map<Integer, OrderPayment> payments, Map<Integer, String> userNames) {
+							List<PathologyCaseStatusChange> history, Map<Integer, OrderPayment> payments, Map<Integer, String> userNames) {
 		// A cancelled test is left out of a request that still has active tests
 		List<TestOrder> active = new ArrayList<TestOrder>();
 		for (TestOrder order : requestOrders) {
@@ -250,10 +247,11 @@ public class PathologyQueueService {
 			row.setAccessionNumber(pathologyCase.getAccessionNumber());
 			row.setStatus(pathologyCase.getStatus());
 			row.setRejectionReason(pathologyCase.getRejectionReason());
+			row.setReportEncounterUuid(pathologyCase.getReportEncounterUuid());
 			row.setStatusChangedAt(pathologyCase.getDateChanged() != null ? pathologyCase.getDateChanged() :
 					pathologyCase.getDateCreated());
 		}
-		for (StatusChange change : history) {
+		for (PathologyCaseStatusChange change : history) {
 			row.getHistory().add(new PathologyQueueRow.HistoryEntry(change.getStatus(), change.getReason(),
 					getUserName(change.getUserId(), userNames), change.getDate()));
 		}
@@ -277,23 +275,48 @@ public class PathologyQueueService {
 	}
 
 	/**
-	 * Shows what the request form recorded about the specimen: the hospital it comes from, the specimens obtained and
-	 * any other tests requested in free text.  The hospital is where the surgery or procedure was done, or else where the
-	 * request was entered.
+	 * Shows what the request form recorded about the specimen: the hospital it comes from, the specimens obtained, any
+	 * other tests requested in free text, the date of surgery and the clinical history.  The hospital is the facility
+	 * entered on the request form; requests saved before the form asked for it show where the surgery or procedure was
+	 * done, or else where the request was entered.
 	 */
 	private void setRequestFormAnswers(PathologyQueueRow row, Encounter encounter) {
+		Concept facility = pathologyConfig.getFacility();
 		Concept hospital = pathologyConfig.getHospitalOfOrigin();
 		Concept hospitalNonCoded = pathologyConfig.getHospitalOfOriginNonCoded();
 		Concept specimen = pathologyConfig.getSpecimen();
 		Concept specimenNonCoded = pathologyConfig.getSpecimenNonCoded();
 		Concept otherTests = pathologyConfig.getOtherTestsRequested();
+		Concept surgeryDate = pathologyConfig.getSurgeryDate();
+		Map<String, String> clinicalQuestions = pathologyConfig.getClinicalInformationQuestions();
+		Map<String, String> specimenGroupLetters = pathologyConfig.getSpecimenGroupLetters();
+		String facilityName = null;
 		String codedHospital = null;
 		String nonCodedHospital = null;
 		Set<String> otherTestsRequested = new LinkedHashSet<String>();
 		Map<String, String> specimens = new TreeMap<String, String>();
+		Map<String, String> clinicalInformation = new LinkedHashMap<String, String>();
 		for (Obs obs : encounter.getObsAtTopLevel(false)) {
 			Concept concept = obs.getConcept();
-			if (concept.equals(hospital) && obs.getValueCoded() != null) {
+			if (concept.equals(surgeryDate)) {
+				row.setSurgeryDate(obs.getValueDatetime());
+			}
+			else if (clinicalQuestions.containsKey(concept.getUuid())) {
+				String answer = StringUtils.isNotBlank(obs.getValueText()) ? obs.getValueText().trim() :
+						obs.getValueCoded() != null ? getConceptName(obs.getValueCoded()) : null;
+				if (answer != null) {
+					clinicalInformation.put(concept.getUuid(), answer);
+				}
+			}
+			else if (concept.equals(facility)) {
+				if (StringUtils.isNotBlank(obs.getValueText())) {
+					facilityName = obs.getValueText().trim();
+				}
+				else if (obs.getValueCoded() != null) {
+					facilityName = getConceptName(obs.getValueCoded());
+				}
+			}
+			else if (concept.equals(hospital) && obs.getValueCoded() != null) {
 				codedHospital = getConceptName(obs.getValueCoded());
 			}
 			else if (concept.equals(hospitalNonCoded) && StringUtils.isNotBlank(obs.getValueText())) {
@@ -302,7 +325,7 @@ public class PathologyQueueService {
 			else if (concept.equals(otherTests) && StringUtils.isNotBlank(obs.getValueText())) {
 				otherTestsRequested.add(obs.getValueText().trim());
 			}
-			else if (PathologyConfig.SPECIMEN_GROUP_LETTERS.containsKey(concept.getUuid())) {
+			else if (specimenGroupLetters.containsKey(concept.getUuid())) {
 				// A specimen is the text given for it, or else the specimen chosen
 				String text = null;
 				String coded = null;
@@ -315,15 +338,23 @@ public class PathologyQueueService {
 					}
 				}
 				if (text != null || coded != null) {
-					String letter = PathologyConfig.SPECIMEN_GROUP_LETTERS.get(concept.getUuid());
+					String letter = specimenGroupLetters.get(concept.getUuid());
 					specimens.put(letter, letter + ": " + (text != null ? text : coded));
 				}
 			}
 		}
 		row.getSpecimens().addAll(specimens.values());
-		String fromForm = nonCodedHospital != null ? nonCodedHospital : codedHospital;
+		String fromForm = facilityName != null ? facilityName : nonCodedHospital != null ? nonCodedHospital : codedHospital;
 		row.setHospitalOfOrigin(fromForm != null ? fromForm : row.getRequestingDepartment());
 		row.setOtherTestsRequested(otherTestsRequested.isEmpty() ? null : StringUtils.join(otherTestsRequested, "; "));
+		// In the order of the form, one line per question answered
+		List<String> lines = new ArrayList<String>();
+		for (Map.Entry<String, String> question : clinicalQuestions.entrySet()) {
+			if (clinicalInformation.containsKey(question.getKey())) {
+				lines.add(question.getValue() + ": " + clinicalInformation.get(question.getKey()));
+			}
+		}
+		row.setClinicalInformation(lines.isEmpty() ? null : StringUtils.join(lines, "\n"));
 	}
 
 	private String getUserName(Integer userId, Map<Integer, String> userNames) {

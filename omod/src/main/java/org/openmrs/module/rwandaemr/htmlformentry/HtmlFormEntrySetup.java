@@ -54,6 +54,8 @@ public class HtmlFormEntrySetup implements Setup {
 
     public static final String QUEUEING_PATIENT_TAG = "queueingPatient";
 
+    public static final String PATHOLOGY_CASE_TAG = "pathologyCase";
+
     public static final String FORM_ENGINE_RESOURCE_NAME = "formEngine";
 
     public static final String FORM_ENGINE_RESOURCE_VALUE = "htmlformentry";
@@ -96,6 +98,9 @@ public class HtmlFormEntrySetup implements Setup {
         QueueingPatientTagHandler queueingPatientTagHandler = new QueueingPatientTagHandler();
         htmlFormEntryService.addHandler(QUEUEING_PATIENT_TAG, queueingPatientTagHandler);
         log.warn("Registered " + QUEUEING_PATIENT_TAG + " tag with htmlformentry");
+
+        htmlFormEntryService.addHandler(PATHOLOGY_CASE_TAG, new PathologyCaseTagHandler());
+        log.warn("Registered " + PATHOLOGY_CASE_TAG + " tag with htmlformentry");
 
         // Add form engine resources
         int numResourcesSaved = 0;
