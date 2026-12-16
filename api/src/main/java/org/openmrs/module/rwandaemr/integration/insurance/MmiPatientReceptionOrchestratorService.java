@@ -30,6 +30,7 @@ import org.openmrs.module.rwandaemr.RwandaEmrConfig;
 import org.openmrs.module.rwandaemr.integration.IntegrationConfig;
 import org.openmrs.module.rwandaemr.integration.IntegrationResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,20 +48,22 @@ public class MmiPatientReceptionOrchestratorService {
 	private static final String GP_INSURANCE_NUMBER_CONCEPT = "registration.insuranceNumberConcept";
 	private static final String GP_MMI_PATIENT_TYPE_DEFAULT = "rwandaemr.insuranceReception.mmiPatientTypeDefault";
 	private static final String GP_MMI_PRESCRIPTION_REQUIRED = "rwandaemr.insuranceReception.mmiPrescriptionRequired";
-	private static final String GP_MMI_OTP_CODE = "rwandaemr.insuranceReception.mmiOtpCode";
+
+	static final String MISSING_FOSA_ID_MESSAGE = "The facility FOSA ID for RHIP is not set. Ask the system administrator "
+			+ "to set the global property " + InsuranceIntegrationConfig.FACILITY_FOSA_ID + ".";
 
 	private final InsurancePatientReceptionProvider patientReceptionProvider;
-	private final MmiPatientReceptionLogRepository logRepository;
+	private final MmiPatientReceptionService receptionService;
 	private final IntegrationConfig integrationConfig;
 	private final InsuranceIntegrationConfig insuranceIntegrationConfig;
 
 	public MmiPatientReceptionOrchestratorService(
 			@Autowired InsurancePatientReceptionProvider patientReceptionProvider,
-			@Autowired MmiPatientReceptionLogRepository logRepository,
+			@Autowired @Qualifier("mmiPatientReceptionService") MmiPatientReceptionService receptionService,
 			@Autowired IntegrationConfig integrationConfig,
 			@Autowired InsuranceIntegrationConfig insuranceIntegrationConfig) {
 		this.patientReceptionProvider = patientReceptionProvider;
-		this.logRepository = logRepository;
+		this.receptionService = receptionService;
 		this.integrationConfig = integrationConfig;
 		this.insuranceIntegrationConfig = insuranceIntegrationConfig;
 	}
@@ -86,7 +89,7 @@ public class MmiPatientReceptionOrchestratorService {
 				log.warn("Skipping MMI patient reception because visit is null for encounter " + encounter.getUuid());
 				return MmiPatientReceptionResult.notRequired();
 			}
-			if (logRepository.hasSuccessfulReceptionForVisit(visit.getVisitId())) {
+			if (receptionService.hasSuccessfulReceptionForVisit(visit.getVisitId())) {
 				log.debug("MMI patient reception already exists for visit " + visit.getVisitId());
 				return MmiPatientReceptionResult.success(null);
 			}
@@ -116,7 +119,7 @@ public class MmiPatientReceptionOrchestratorService {
 			mmiReceptionRequired = true;
 
 			Date visitDate = visit.getStartDatetime() == null ? new Date() : visit.getStartDatetime();
-			String existingReceptionNumber = logRepository.getSuccessfulReceptionNumberForInsuranceCardOnDate(
+			String existingReceptionNumber = receptionService.getSuccessfulReceptionNumberForInsuranceCardOnDate(
 					insuranceCardNo, visitDate);
 			if (StringUtils.isNotBlank(existingReceptionNumber)) {
 				saveReceptionNumberOnVisit(visit, existingReceptionNumber);
@@ -124,15 +127,19 @@ public class MmiPatientReceptionOrchestratorService {
 			}
 
 			String patientIdentifier = insuranceCardNo;
-			String facilityFosaId = insuranceIntegrationConfig.getPatientReceptionFacilityFosaIdOverride();
+			String facilityFosaId = insuranceIntegrationConfig.getFacilityFosaId();
 			if (StringUtils.isBlank(facilityFosaId)) {
-				facilityFosaId = integrationConfig.getFosaId(encounter.getLocation());
+				return MmiPatientReceptionResult.failed(MISSING_FOSA_ID_MESSAGE);
 			}
 			String patientType = resolvePatientType(insuranceCardNo);
 			Boolean prescriptionRequired = resolvePrescriptionRequired();
+			// MMI only opens a reception with the one-time code it texted the patient after /eligibility-check
 			String otpCode = StringUtils.trimToNull(MmiPatientReceptionContextHolder.getSubmittedOtpCode());
 			if (otpCode == null) {
-				otpCode = StringUtils.trimToNull(Context.getAdministrationService().getGlobalProperty(GP_MMI_OTP_CODE));
+				log.warn("No OTP submitted for the MMI reception of visit " + visit.getVisitId());
+				return MmiPatientReceptionResult.failed("No MMI reception was opened today for insurance number "
+						+ insuranceCardNo + ". Check eligibility on the patient's insurance page to send the OTP and"
+						+ " open the reception, then save this form again.");
 			}
 
 			Map<String, Object> payload = new HashMap<>();
@@ -161,6 +168,13 @@ public class MmiPatientReceptionOrchestratorService {
 
 			String responsePayload = responseEntity != null ? mapper.writeValueAsString(responseEntity) : null;
 			String errorMessage = resolveErrorMessage(response, responseEntity);
+			String returnedReceptionNumber = responseEntity != null && responseEntity.getData() != null
+					? responseEntity.getData().getReceptionNumber() : null;
+			if (MmiPendingReception.isPendingReception(response == null ? null : response.getResponseCode(), success,
+					returnedReceptionNumber)) {
+				errorMessage = MmiPendingReception.describe(returnedReceptionNumber,
+						receptionService.getSuccessfulReception(returnedReceptionNumber));
+			}
 
 			MmiPatientReceptionLogEntry entry = new MmiPatientReceptionLogEntry();
 			entry.setPatientId(encounter.getPatient() != null ? encounter.getPatient().getPatientId() : null);
@@ -176,14 +190,12 @@ public class MmiPatientReceptionOrchestratorService {
 			entry.setRequestPayload(requestPayload);
 			entry.setResponsePayload(responsePayload);
 			entry.setResponseCode(response != null ? response.getResponseCode() : null);
-			entry.setStatus(success ? "SUCCESS" : "FAILED");
+			entry.setStatus(success ? MmiPatientReceptionLogEntry.STATUS_SUCCESS : "FAILED");
 			entry.setReceptionNumber(responseEntity != null && responseEntity.getData() != null ? responseEntity.getData().getReceptionNumber() : null);
 			entry.setBpCode(responseEntity != null && responseEntity.getData() != null ? responseEntity.getData().getBpCode() : null);
 			entry.setReceptionStatus(responseEntity != null && responseEntity.getData() != null ? responseEntity.getData().getStatus() : null);
 			entry.setErrorMessage(errorMessage);
-			entry.setCreator(Context.getAuthenticatedUser() != null ? Context.getAuthenticatedUser().getUserId() : null);
-			entry.setDateCreated(new Date());
-			logRepository.saveLogEntry(entry);
+			receptionService.saveReceptionLog(entry);
 
 			if (success) {
 				saveReceptionNumberOnVisit(visit, entry.getReceptionNumber());
