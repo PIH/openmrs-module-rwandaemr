@@ -28,6 +28,7 @@ import org.openmrs.module.htmlformentry.widget.ErrorWidget;
 import org.openmrs.module.htmlformentry.widget.HiddenFieldWidget;
 import org.openmrs.module.rwandaemr.appointment.AppointmentScheduleSummary;
 import org.openmrs.module.rwandaemr.appointment.FacilityAppointmentService;
+import org.openmrs.module.rwandaemr.appointment.model.AppointmentBooking;
 import org.openmrs.module.rwandaemr.appointment.model.AppointmentSchedule;
 import org.openmrs.module.rwandaemr.htmlformentry.CreateFacilityAppointmentAction;
 
@@ -40,32 +41,41 @@ public class AppointmentBookingElement implements HtmlGeneratorElement, FormSubm
     private final boolean required;
     private final String notes;
     private final List<Location> servicePoints;
-    private final HiddenFieldWidget scheduleWidget = new HiddenFieldWidget();
-    private final ErrorWidget errorWidget = new ErrorWidget();
+    private final HiddenFieldWidget scheduleWidget;
+    private final ErrorWidget errorWidget;
 
     public AppointmentBookingElement(FormEntryContext context, Map<String, String> attributes) {
         id = StringUtils.isBlank(attributes.get("id")) ? "appointment-booking" : attributes.get("id");
         if (!id.matches("[A-Za-z][A-Za-z0-9_-]*")) {
             throw new IllegalArgumentException("Appointment booking widget id must be a valid HTML id");
         }
-        required = !"false".equalsIgnoreCase(attributes.get("required"));
+        required = "true".equalsIgnoreCase(attributes.get("required"));
         notes = StringUtils.trimToNull(attributes.get("notes"));
         servicePoints = selectServicePoints(
                 Context.getService(FacilityAppointmentService.class).getServicePointLocations(),
                 attributes.get("servicePoints"));
-        context.registerWidget(scheduleWidget, FIELD_NAME);
-        context.registerErrorWidget(scheduleWidget, errorWidget);
+        if (FormEntryContext.Mode.VIEW == context.getMode()) {
+            scheduleWidget = null;
+            errorWidget = null;
+        } else {
+            scheduleWidget = new HiddenFieldWidget();
+            errorWidget = new ErrorWidget();
+            context.registerWidget(scheduleWidget, FIELD_NAME);
+            context.registerErrorWidget(scheduleWidget, errorWidget);
+        }
     }
 
     @Override
     public String generateHtml(FormEntryContext context) {
+        if (FormEntryContext.Mode.VIEW == context.getMode()) {
+            FacilityAppointmentService service = Context.getService(FacilityAppointmentService.class);
+            List<AppointmentBooking> bookings = service.getPatientBookings(
+                    context.getExistingPatient(), null, null);
+            return renderAppointmentSchedules(bookings);
+        }
         StringBuilder html = new StringBuilder(errorWidget.generateHtml(context));
         html.append("<div id=\"").append(id).append("\" class=\"rwandaemr-appointment-booking\">")
                 .append(scheduleWidget.generateHtml(context));
-        if (FormEntryContext.Mode.VIEW == context.getMode()) {
-            return html.append("<span>Appointment booking is available while entering the form.</span></div>")
-                    .toString();
-        }
         html.append("<label for=\"").append(id).append("-service\">Service point")
                 .append(required ? " *" : "").append("</label>")
                 .append("<div class=\"rwandaemr-appointment-row\"><select id=\"").append(id)
@@ -85,12 +95,45 @@ public class AppointmentBookingElement implements HtmlGeneratorElement, FormSubm
         return html.toString();
     }
 
+    String renderAppointmentSchedules(List<AppointmentBooking> bookings) {
+        StringBuilder html = new StringBuilder("<div id=\"").append(id)
+                .append("\" class=\"rwandaemr-appointment-booking rwandaemr-appointment-booking-view\">")
+                .append("<label>Appointment schedules</label>");
+        if (bookings == null || bookings.isEmpty()) {
+            html.append("<span>No appointment schedule has been booked.</span>");
+        } else {
+            html.append("<table><thead><tr><th>Date</th><th>Service point</th><th>Provider</th>")
+                    .append("<th>Status</th><th>Note</th></tr></thead><tbody>");
+            java.text.DateFormat dateFormat = new java.text.SimpleDateFormat("dd.MMM.yyyy");
+            for (AppointmentBooking booking : bookings) {
+                AppointmentSchedule schedule = booking == null ? null : booking.getSchedule();
+                if (schedule == null) {
+                    continue;
+                }
+                html.append("<tr><td>").append(schedule.getScheduleDate() == null ? "" :
+                                escape(dateFormat.format(schedule.getScheduleDate())))
+                        .append("</td><td>").append(escape(schedule.getServicePoint() == null ? "" :
+                                schedule.getServicePoint().getName()))
+                        .append("</td><td>").append(escape(schedule.getProvider() == null ? "Not assigned" :
+                                schedule.getProvider().getName()))
+                        .append("</td><td>").append(escape(booking.getStatusName()))
+                        .append("</td><td>").append(escape(StringUtils.isBlank(booking.getNotes())
+                                ? schedule.getNotes() : booking.getNotes()))
+                        .append("</td></tr>");
+            }
+            html.append("</tbody></table>");
+        }
+        return html.append("</div>").append(renderStyles()).toString();
+    }
+
     @Override
     public Collection<FormSubmissionError> validateSubmission(FormEntryContext context, HttpServletRequest request) {
         List<FormSubmissionError> errors = new ArrayList<FormSubmissionError>();
         String value = StringUtils.trimToNull(request.getParameter(FIELD_NAME));
         if (value == null) {
-            if (required) {
+            // Editing an encounter must not force the user to create another booking. A newly
+            // selected schedule is still accepted in EDIT mode, but an empty selection is a no-op.
+            if (required && FormEntryContext.Mode.ENTER == context.getMode()) {
                 errors.add(new FormSubmissionError(scheduleWidget, "Select an available appointment date"));
             }
             return errors;
@@ -223,7 +266,8 @@ public class AppointmentBookingElement implements HtmlGeneratorElement, FormSubm
                 " select{box-sizing:border-box;min-height:36px;min-width:310px}#" + id +
                 " .rwandaemr-appointment-availability{margin-top:12px}#" + id +
                 " .rwandaemr-appointment-availability label{width:100%}#" + id +
-                "-message{color:#666}</style>";
+                "-message{color:#666}#" + id + " table{border-collapse:collapse;width:100%}#" + id +
+                " th,#" + id + " td{border-bottom:1px solid #d4dddd;padding:8px;text-align:left}</style>";
     }
 
     private String renderScript(String schedulesBase64) {

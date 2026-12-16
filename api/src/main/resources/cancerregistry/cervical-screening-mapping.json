@@ -1,0 +1,156 @@
+{
+  "description": "Maps the Cervical Screening Examination / Follow-up HTML forms to the MoH Cancer Registry screening Bundle (Patient + Encounter + QuestionnaireResponse). Codes marked as unconfirmed in the README must be checked with the Cancer Registry team. To change it without a rebuild, copy this file to <application data>/configuration/cancerregistry/cervical-screening-mapping.json.",
+  "formUuids": [
+    "1442ae63-f8e6-459f-8d45-2f976de1a738",
+    "8ee40f32-4af0-5b72-a792-9d704ea2167f"
+  ],
+  "bundleProfile": "https://moh.gov.rw/fhir/StructureDefinition/cancer-registry-screening-bundle",
+  "questionnaire": "https://moh.gov.rw/fhir/Questionnaire/cervical-cancer-screening",
+  "encounterTypeItem": "mode",
+  "encounterReasonItem": "referralReasons",
+  "encounterReasonTextItem": "referralReasonsOther",
+  "encounterServiceItem": "service",
+  "valueSets": {
+    "yesNo": {
+      "system": "https://moh.gov.rw/fhir/CodeSystem/yes-no",
+      "answers": {
+        "3cd6f600-26fe-102b-80cb-0017a47871b2": { "code": "YES", "display": "Yes" },
+        "3cd6f86c-26fe-102b-80cb-0017a47871b2": { "code": "NO", "display": "No" }
+      }
+    },
+    "referralReason": {
+      "system": "https://moh.gov.rw/fhir/CodeSystem/cancer-referral-reason",
+      "answers": {
+        "476123d7-54f1-4278-92f1-2de4f19ae951": { "code": "SUSPECTED_CANCER", "display": "Suspected cancer" },
+        "ef4d5bd3-2c4e-4ac2-9b91-9d4ba12b44f8": { "code": "THERMAL_ABLATION", "display": "Thermal ablation" },
+        "e48bc8db-8f6e-4556-9083-0a000a136e95": { "code": "CRYOTHERAPY", "display": "Cryotherapy" },
+        "55040927-bae5-410c-80da-c79f7574167f": { "code": "LEEP", "display": "LEEP" },
+        "3cee7fb4-26fe-102b-80cb-0017a47871b2": { "code": "OTHER_REASONS", "display": "Other reasons" }
+      }
+    }
+  },
+  "items": [
+    {
+      "linkId": "mode", "text": "Mode", "concept": "5c1c525c-07f0-4a76-bcff-f64cf1f7108d", "type": "coding",
+      "system": "https://moh.gov.rw/fhir/CodeSystem/cancer-screening-mode",
+      "answers": {
+        "6c31b035-4a63-48e0-bfed-e8dd32c00475": { "code": "VOLUNTARY_CHECKUP_SCREENING", "display": "Voluntary checkup / screening" },
+        "3cda3efa-26fe-102b-80cb-0017a47871b2": { "code": "REFERRED_FROM_HEALTH_FACILITY", "display": "Referred from health facility" }
+      }
+    },
+    { "linkId": "referralReasons", "text": "Reasons for referral", "concept": "cc227602-a240-43fb-926d-b6ad3f42edab", "type": "coding", "valueSet": "referralReason" },
+    { "linkId": "referralReasonsOther", "text": "Other reasons for referral (free text)", "concept": "be706af6-f25d-4bfa-aec7-0f6b3ede600e", "type": "string" },
+    {
+      "linkId": "service", "text": "Service", "concept": "3cdc85ac-26fe-102b-80cb-0017a47871b2", "type": "display",
+      "answers": {
+        "398996ac-93bd-4a95-884f-3b58132d2367": { "display": "HIV clinic" },
+        "9e5e7ffc-6eb8-4d0f-a1a8-319eed6399fb": { "display": "OPD" },
+        "3ce6a212-26fe-102b-80cb-0017a47871b2": { "display": "Family planning" },
+        "16edb286-a2c0-4b35-a3b6-101ea2bbb231": { "display": "Vaccination" },
+        "29ce8244-5251-4c76-8e99-bbad280be2ef": { "display": "ANC" },
+        "e8e6a8fa-0aab-427d-9960-8501de238ad7": { "display": "WCED Clinic" },
+        "3cdd4230-26fe-102b-80cb-0017a47871b2": { "display": "Community (CBSS)" },
+        "3cee7fb4-26fe-102b-80cb-0017a47871b2": { "display": "Other" }
+      }
+    },
+    {
+      "linkId": "hiv_status", "text": "HIV Status", "concept": "aec6ad18-f4dd-4cfa-b68d-3d7bb6ea908e", "type": "coding",
+      "system": "https://moh.gov.rw/fhir/CodeSystem/hiv-status",
+      "answers": {
+        "3cd3a7a2-26fe-102b-80cb-0017a47871b2": { "code": "POSITIVE", "display": "Positive" },
+        "3cd28732-26fe-102b-80cb-0017a47871b2": { "code": "NEGATIVE", "display": "Negative" },
+        "3cd6fac4-26fe-102b-80cb-0017a47871b2": { "code": "UNKNOWN", "display": "Unknown" }
+      }
+    },
+    { "linkId": "pregnant", "text": "Pregnant status", "concept": "3ceb4880-26fe-102b-80cb-0017a47871b2", "type": "coding", "valueSet": "yesNo" },
+    { "linkId": "abnormal_vaginal_discharge", "text": "Abnormal vaginal discharges", "concept": "21cc7c5b-b54b-4a7f-a58b-8007705dfaa0", "type": "coding", "valueSet": "yesNo" },
+    { "linkId": "vaginal_bleeding", "text": "Vaginal bleeding", "concept": "b21d3037-922b-4018-84a0-dbb91ce81b6d", "type": "coding", "valueSet": "yesNo" },
+    { "linkId": "pelvic_lower_abdominal_pain", "text": "Pelvic / lower abdominal pain", "concept": "0720518c-80ac-42a4-b0ab-f1ab37d0f02b", "type": "coding", "valueSet": "yesNo" },
+    {
+      "linkId": "current_screening_method", "text": "Current screening method", "concept": "7e4e6554-d6c5-4ca3-b371-49806a754992", "type": "coding",
+      "system": "https://moh.gov.rw/fhir/CodeSystem/cervical-screening-method",
+      "answers": {
+        "f7c2d59d-2043-42ce-b04d-08564d54b0c7": { "code": "HPV_DNA_TEST", "display": "HPV DNA test" },
+        "6178405e-c115-4e78-b9e0-fb0811a2bb2d": { "code": "VIA", "display": "VIA" },
+        "3cd4de2e-26fe-102b-80cb-0017a47871b2": { "code": "PAP_SMEAR", "display": "Pap smear" },
+        "f4fd4966-1713-4de3-bffe-be22830f0a4a": { "code": "HYBRID", "display": "Hybrid" }
+      }
+    },
+    { "linkId": "specimenCode", "text": "Specimen code", "concept": "16cd65e3-45af-4291-88fd-fe4d91847e4f", "type": "string" },
+    {
+      "linkId": "samplingMethod", "text": "Sampling method", "concept": "f6f60fcb-2e6f-4e72-940d-ff96e22452aa", "type": "coding",
+      "system": "https://moh.gov.rw/fhir/CodeSystem/sampling-method",
+      "answers": {
+        "37ad4306-50b9-4d4c-ab78-a1a77ddd7223": { "code": "PROVIDER_COLLECTED", "display": "Provider collected sample" },
+        "8b710fc4-efa6-4ee1-b9a8-e2608149d7ff": { "code": "SELF_COLLECTED", "display": "Self collected sample" }
+      }
+    },
+    {
+      "linkId": "viaResult", "text": "VIA results", "concept": "a37a937a-a2a6-4c22-975f-986fb3599ea3", "type": "coding",
+      "system": "https://moh.gov.rw/fhir/CodeSystem/via-result",
+      "answers": {
+        "3fe69559-cc82-48cb-926e-5d925aca088b": { "code": "VIA_POSITIVE_ELIGIBLE_THERMAL_ABLATION", "display": "VIA+ Eligible for Thermal ablation" },
+        "402f3951-420e-4c09-9a9a-955bc0cff140": { "code": "VIA_POSITIVE_ELIGIBLE_LEEP", "display": "VIA+ Eligible for LEEP" },
+        "a7b08a37-0380-49dd-8f12-c2c2c76c8b13": { "code": "VIA_NEGATIVE", "display": "VIA-" },
+        "476123d7-54f1-4278-92f1-2de4f19ae951": { "code": "SUSPECTED_CANCER", "display": "Suspected cancer" }
+      }
+    },
+    {
+      "linkId": "transformationZoneType", "text": "Type of transformation zone", "concept": "af1421bc-333e-449b-bab5-99a54a38490a", "type": "coding",
+      "system": "https://moh.gov.rw/fhir/CodeSystem/transformation-zone-type",
+      "answers": {
+        "7eeaa623-7dec-4a1f-9314-b97e886235e4": { "code": "TYPE_1", "display": "Type 1" },
+        "6476e05e-4406-47f4-9025-1c95571e6f59": { "code": "TYPE_2", "display": "Type 2" },
+        "cc6497b1-8f5b-48be-ac95-d5e142e6e663": { "code": "TYPE_3", "display": "Type 3" }
+      }
+    },
+    { "linkId": "suspicionOfStis", "text": "Suspicion of STIs", "concept": "b7397d58-bee5-48c7-a5fd-aedca2ec1fec", "type": "coding", "valueSet": "yesNo" },
+    { "linkId": "colposcopyPerformed", "text": "Colposcopy performed", "concept": "f29096a3-c692-4972-964e-bdf5c0b27681", "type": "coding", "valueSet": "yesNo" },
+    { "linkId": "colposcopySatisfactory", "text": "Satisfactory (entire SCJ and abnormal region well seen)", "concept": "4c615b25-e5de-47d7-85ae-2bb5b076761a", "type": "coding", "valueSet": "yesNo" },
+    {
+      "linkId": "colposcopyResult", "text": "Colposcopy results", "concept": "6c5293e6-266f-4608-86e7-3e783587cc3f", "type": "coding",
+      "system": "https://moh.gov.rw/fhir/CodeSystem/colposcopy-result",
+      "answers": {
+        "3cd750a0-26fe-102b-80cb-0017a47871b2": { "code": "NORMAL", "display": "Normal" },
+        "3cd75230-26fe-102b-80cb-0017a47871b2": { "code": "ABNORMAL", "display": "Abnormal" }
+      }
+    },
+    { "linkId": "colposcopyResultOther", "text": "Colposcopy other findings (additional information)", "concept": "60a522f9-3c8b-4b2f-85fc-56ec1151e778", "type": "string" },
+    { "linkId": "cervicalBiopsyPerformed", "text": "Cervical biopsy performed today", "concept": "5563e827-9a1e-40eb-b05b-81d55981ce6d", "type": "coding", "valueSet": "yesNo" },
+    {
+      "linkId": "viaTreatmentPerformed", "text": "VIA treatment performed", "concept": "ae47a54a-9111-475c-9cc2-76951d78b0c8", "type": "coding", "valueSet": "yesNo",
+      "fieldIds": ["ManagementTreatmentPerformed"]
+    },
+    {
+      "linkId": "viaTreatmentType", "text": "VIA treatment type", "concept": "f7719cd4-e591-4a39-8bfe-9dd93d3cab89", "type": "coding",
+      "fieldIds": ["treatmentType"],
+      "system": "https://moh.gov.rw/fhir/CodeSystem/via-treatment-type",
+      "answers": {
+        "ef4d5bd3-2c4e-4ac2-9b91-9d4ba12b44f8": { "code": "THERMAL_ABLATION", "display": "Thermal ablation" },
+        "e48bc8db-8f6e-4556-9083-0a000a136e95": { "code": "CRYOTHERAPY", "display": "Cryotherapy" },
+        "55040927-bae5-410c-80da-c79f7574167f": { "code": "LEEP", "display": "LEEP" }
+      }
+    },
+    { "linkId": "viaTreatmentOther", "text": "Other treatment / other diagnosis detail", "concept": "96f682a8-fcca-445a-ad61-9209740daf8d", "type": "string" },
+    {
+      "linkId": "cervicalDisposition", "text": "Cervical disposition", "concept": "0af3dbde-15f5-102d-96e4-000c29c2a5d7", "type": "coding",
+      "system": "https://moh.gov.rw/fhir/CodeSystem/cervical-disposition",
+      "answers": {
+        "6340fd67-facb-4a6c-a9d9-f629c9e53053": { "code": "DISCHARGED", "display": "Discharged (no follow-up needed)" },
+        "d0e94536-0b91-40a1-b994-04bb4f5cd15d": { "code": "FOLLOW_UP_THIS_FACILITY", "display": "Follow-up at this health facility" },
+        "55604da0-3fd1-5977-99a3-71f76b01adb3": { "code": "FOLLOW_UP_OTHER_FACILITY", "display": "Follow-up at another health facility" },
+        "3cdd5c02-26fe-102b-80cb-0017a47871b2": { "code": "REFERRED_TO", "display": "Referred to" },
+        "9f77a776-4306-4a34-a42d-0a57808a90e9": { "code": "RESCREENING", "display": "Rescreening" },
+        "031ea34b-f95b-4cf7-a3c6-026f6fd60f1f": { "code": "TRANSFER_INTERNAL_DEPARTMENT", "display": "Transfer to internal department" },
+        "69a0ca97-2fee-4c4a-9d84-4f2c25f70c93": { "code": "VIA_TRIAGE", "display": "VIA Triage" },
+        "54b42657-17f8-4207-bf61-b223747875ad": { "code": "FOLLOW_UP_1_YEAR", "display": "Follow up after 1 year" },
+        "6097bcef-3856-44e2-a88d-366b28ffe6b6": { "code": "FOLLOW_UP_2_YEARS", "display": "Follow up after 2 years" }
+      }
+    },
+    { "linkId": "transferInFacilityName", "text": "Transfer in — facility name from", "concept": "3cda3efa-26fe-102b-80cb-0017a47871b2", "type": "string", "fieldIds": ["nameOfReferring"] },
+    { "linkId": "referredToFacilityName", "text": "Referred to — facility name", "concept": "3a84ab37-f75c-48ad-8bcf-322c927f36bb", "type": "string" },
+    { "linkId": "cervicalReferralReasons", "text": "Cervical reason for referral", "concept": "1aa373f4-4db5-4b01-bce0-c10a636bb931", "type": "coding", "valueSet": "referralReason" },
+    { "linkId": "cervicalReferralReasonsOther", "text": "Cervical referral other reasons (free text)", "concept": "eea065ac-117b-4be9-976b-2948b29046b7", "type": "string" },
+    { "linkId": "nextAppointmentDate", "text": "Next appointment for cervical", "concept": "3ce94df0-26fe-102b-80cb-0017a47871b2", "type": "date" }
+  ]
+}

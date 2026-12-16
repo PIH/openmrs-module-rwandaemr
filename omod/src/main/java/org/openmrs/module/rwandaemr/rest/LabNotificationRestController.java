@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 @Controller
@@ -33,8 +34,9 @@ public class LabNotificationRestController {
     @ResponseBody
     public ResponseEntity<?> notifyPatient(@RequestBody LabNotificationRequest request) throws ResponseException {
         try {
-            LabNotificationResult result = labNotificationService.notifyPatient(request.getOrderUuid(),
-                    request.getPhoneNumber(), request.getMessage(), Boolean.TRUE.equals(request.getForce()));
+            boolean force = Boolean.TRUE.equals(request.getForce());
+            LabNotificationResult result = labNotificationService.notifyPatient(request.getPatientUuid(),
+                    request.getOrderUuids(), request.getPhoneNumber(), request.getMessage(), force);
             if (!result.isSuccess()) {
                 return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(result);
             }
@@ -70,19 +72,22 @@ public class LabNotificationRestController {
 
     private boolean isConfigurationError(IllegalStateException e) {
         String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase();
-        return message.contains("not enabled") || message.contains("not fully configured");
+        return message.contains("not enabled");
     }
 
     private Map<String, Object> error(String message) {
         Map<String, Object> ret = new LinkedHashMap<>();
         ret.put("success", false);
         ret.put("message", message);
+        ret.put("error", message); // read by the "Notify Patient" action in labOrderListActions.js
         return ret;
     }
 
     @Data
     public static class LabNotificationRequest {
-        private String orderUuid;
+        /** One SMS is sent for all of these orders, which must belong to this patient (optional) */
+        private String patientUuid;
+        private List<String> orderUuids;
         private String phoneNumber;
         private String message;
         private Boolean force;
