@@ -13,7 +13,6 @@ import org.openmrs.api.context.Context;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class RhipApprovalStatusCheckTask implements Runnable {
@@ -29,12 +28,7 @@ public class RhipApprovalStatusCheckTask implements Runnable {
 			return;
 		}
 		try {
-			List<RhipApprovalStatusService> services = Context.getRegisteredComponents(RhipApprovalStatusService.class);
-			if (services == null || services.isEmpty()) {
-				log.debug("RhipApprovalStatusService not found, skipping " + getClass().getSimpleName());
-				return;
-			}
-			int checked = services.get(0).updatePendingApprovalStatuses(25);
+			int checked = Context.getService(RhipApprovalStatusService.class).updatePendingApprovalStatuses(25);
 			if (checked > 0) {
 				log.info("Checked {} pending RHIP approval request statuses", checked);
 			}

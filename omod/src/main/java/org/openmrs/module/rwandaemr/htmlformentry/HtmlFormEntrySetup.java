@@ -43,6 +43,17 @@ public class HtmlFormEntrySetup implements Setup {
 
     public static final String APPOINTMENT_BOOKING_TAG = "appointmentBooking";
 
+    public static final String RADIOLOGY_REPORT_ORDER_TAG = "radiologyReportOrder";
+
+    public static final String INSURANCE_APPROVAL_CHECK_TAG = "insuranceApprovalCheck";
+
+    /**
+     * Former name of {@link #INSURANCE_APPROVAL_CHECK_TAG}, still accepted
+     */
+    public static final String MMI_APPROVAL_CHECK_TAG = "mmiApprovalCheck";
+
+    public static final String QUEUEING_PATIENT_TAG = "queueingPatient";
+
     public static final String PATHOLOGY_CASE_TAG = "pathologyCase";
 
     public static final String FORM_ENGINE_RESOURCE_NAME = "formEngine";
@@ -76,6 +87,17 @@ public class HtmlFormEntrySetup implements Setup {
         AppointmentBookingTagHandler appointmentBookingTagHandler = new AppointmentBookingTagHandler();
         htmlFormEntryService.addHandler(APPOINTMENT_BOOKING_TAG, appointmentBookingTagHandler);
         log.warn("Registered " + APPOINTMENT_BOOKING_TAG + " tag with htmlformentry");
+
+        htmlFormEntryService.addHandler(RADIOLOGY_REPORT_ORDER_TAG, new RadiologyReportOrderTagHandler());
+        log.warn("Registered " + RADIOLOGY_REPORT_ORDER_TAG + " tag with htmlformentry");
+
+        htmlFormEntryService.addHandler(INSURANCE_APPROVAL_CHECK_TAG, new InsuranceApprovalCheckTagHandler());
+        htmlFormEntryService.addHandler(MMI_APPROVAL_CHECK_TAG, new InsuranceApprovalCheckTagHandler());
+        log.warn("Registered " + INSURANCE_APPROVAL_CHECK_TAG + " (and " + MMI_APPROVAL_CHECK_TAG + ") tag with htmlformentry");
+
+        QueueingPatientTagHandler queueingPatientTagHandler = new QueueingPatientTagHandler();
+        htmlFormEntryService.addHandler(QUEUEING_PATIENT_TAG, queueingPatientTagHandler);
+        log.warn("Registered " + QUEUEING_PATIENT_TAG + " tag with htmlformentry");
 
         htmlFormEntryService.addHandler(PATHOLOGY_CASE_TAG, new PathologyCaseTagHandler());
         log.warn("Registered " + PATHOLOGY_CASE_TAG + " tag with htmlformentry");
