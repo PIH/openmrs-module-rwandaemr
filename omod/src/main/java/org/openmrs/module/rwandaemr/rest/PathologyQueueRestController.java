@@ -8,6 +8,7 @@ import org.openmrs.api.EncounterService;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.rwandaemr.page.controller.pathology.PathologyQueueRequest;
 import org.openmrs.module.rwandaemr.pathology.PathologyCase;
+import org.openmrs.module.rwandaemr.pathology.PathologyCaseKind;
 import org.openmrs.module.rwandaemr.pathology.PathologyCaseService;
 import org.openmrs.module.rwandaemr.pathology.PathologyConfig;
 import org.openmrs.module.rwandaemr.pathology.PathologyStatus;
@@ -27,7 +28,8 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * Data for the pathology queue page, which polls this to refresh its table, and the steps the lab records from it
+ * Data for the pathology and cytology queue pages, which poll this to refresh their table, and the steps the lab records
+ * from them
  */
 @Controller
 public class PathologyQueueRestController {
@@ -48,6 +50,7 @@ public class PathologyQueueRestController {
 	public Object getQueue(@RequestParam(value = "startDate", required = false) String startDate,
 						   @RequestParam(value = "endDate", required = false) String endDate,
 						   @RequestParam(value = "inLab", required = false) String inLab,
+						   @RequestParam(value = "kind", required = false) String kind,
 						   @RequestParam(value = "diagnostics", required = false) String diagnostics) {
 		checkPrivilege(PathologyConfig.PRIVILEGE_VIEW_QUEUE);
 		PathologyQueueRequest request = new PathologyQueueRequest(startDate, endDate, null, null, null, null, inLab);
@@ -55,6 +58,8 @@ public class PathologyQueueRestController {
 		ret.put("startDate", request.getStartDate());
 		ret.put("endDate", request.getEndDate());
 		ret.put("generatedAt", new Date().getTime());
+		PathologyCaseKind queueKind = PathologyCaseKind.fromName(kind);
+		ret.put("kind", queueKind.name());
 		if (!request.isValid()) {
 			ret.put("error", request.getError());
 			ret.put("rows", new ArrayList<Object>());
@@ -67,9 +72,11 @@ public class PathologyQueueRestController {
 		boolean maySignOut = Context.hasPrivilege(PathologyConfig.PRIVILEGE_SIGN_OUT);
 		boolean mayReport = mayProcess || maySignOut;
 		List<SimpleObject> rows = new ArrayList<SimpleObject>();
-		for (PathologyQueueRow row : pathologyQueueService.getQueue(request.getFromDate(), request.getToDate(),
+		for (PathologyQueueRow row : pathologyQueueService.getQueue(queueKind, request.getFromDate(), request.getToDate(),
 				request.isIncludeCasesInLab())) {
+			PathologyCaseKind rowKind = row.getKind();
 			SimpleObject o = new SimpleObject();
+			o.put("kind", rowKind.name());
 			o.put("key", row.getEncounterId());
 			o.put("encounterId", row.getEncounterId());
 			o.put("encounterUuid", row.getEncounterUuid());
@@ -108,7 +115,7 @@ public class PathologyQueueRestController {
 			for (PathologyQueueRow.HistoryEntry entry : row.getHistory()) {
 				SimpleObject h = new SimpleObject();
 				h.put("status", entry.getStatus().name());
-				h.put("statusLabel", entry.getStatus().getLabel());
+				h.put("statusLabel", rowKind.getStatusLabel(entry.getStatus()));
 				h.put("reason", entry.getReason());
 				h.put("by", entry.getBy());
 				h.put("date", entry.getDate() == null ? null : entry.getDate().getTime());
@@ -119,13 +126,13 @@ public class PathologyQueueRestController {
 			// report is saved; the other steps come from the report's results
 			List<SimpleObject> actions = new ArrayList<SimpleObject>();
 			if (!row.isCancelled()) {
-				for (PathologyStatus next : row.getStatus().getNextStatuses()) {
+				for (PathologyStatus next : rowKind.getNextStatuses(row.getStatus())) {
 					boolean allowed = next == PathologyStatus.SIGNED_OUT ? maySignOut && row.getReportEncounterUuid() != null
 							: mayProcess && !next.isRecordedFromReport();
 					if (allowed) {
 						SimpleObject action = new SimpleObject();
 						action.put("status", next.name());
-						action.put("label", next == PathologyStatus.SIGNED_OUT ? "Sign out" : next.getLabel());
+						action.put("label", next == PathologyStatus.SIGNED_OUT ? "Sign out" : rowKind.getStatusLabel(next));
 						actions.add(action);
 					}
 				}
@@ -139,7 +146,8 @@ public class PathologyQueueRestController {
 
 	/**
 	 * Records that the lab received or rejected the specimen of a request, or that a pathologist signed its case out.
-	 * Grossing, processing, additional stains and sending for review are recorded by saving the pathology report.
+	 * Grossing, processing, additional stains and sending for review are recorded by saving the pathology report, and a
+	 * cytology case is put under review by saving its report.
 	 */
 	@RequestMapping(value = "/rest/v1/rwandaemr/pathologyqueue/status", method = RequestMethod.POST)
 	@ResponseBody
@@ -169,10 +177,11 @@ public class PathologyQueueRestController {
 				pathologyCase = pathologyCaseService.signOut(encounter);
 			}
 			else {
-				throw new IllegalArgumentException(target.getLabel() + " is recorded by saving the results on the pathology report");
+				throw new IllegalArgumentException(pathologyCaseService.getKind(encounter).getStatusLabel(target)
+						+ " is recorded by saving the results on the report");
 			}
 			ret.put("status", pathologyCase.getStatus().name());
-			ret.put("statusLabel", pathologyCase.getStatus().getLabel());
+			ret.put("statusLabel", pathologyCase.getKind().getStatusLabel(pathologyCase.getStatus()));
 			ret.put("accessionNumber", pathologyCase.getAccessionNumber());
 		}
 		catch (IllegalArgumentException | IllegalStateException e) {

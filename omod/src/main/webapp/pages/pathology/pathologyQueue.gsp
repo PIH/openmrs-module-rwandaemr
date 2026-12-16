@@ -1,12 +1,16 @@
 <%
     ui.decorateWith("appui", "standardEmrPage")
     def openmrsContextPath = contextPath ? (contextPath.startsWith("/") ? contextPath : "/" + contextPath) : ""
+    // This view is also the cytology queue, a page of its own (pathology/cytologyQueue): its title and subtitle are its own
+    def queueTitle = ui.message(messagePrefix + ".title")
+    def queueSubtitle = ui.message(messagePrefix + ".subtitle")
+    def queuePage = kind == "CYTOLOGY" ? "pathology/cytologyQueue" : "pathology/pathologyQueue"
 %>
 
 <script type="text/javascript">
     var breadcrumbs = [
         { icon: "icon-home", link: '${ openmrsContextPath }/index.htm' },
-        { label: '${ ui.encodeJavaScript(ui.encodeHtmlContent(ui.message("rwandaemr.pathology.queue.title"))) }' }
+        { label: '${ ui.encodeJavaScript(ui.encodeHtmlContent(queueTitle)) }' }
     ];
 </script>
 
@@ -116,8 +120,8 @@
 <div class="pq-page">
     <div class="pq-header">
         <div>
-            <h3 class="pq-title">${ ui.message("rwandaemr.pathology.queue.title") }</h3>
-            <p class="pq-subtitle">${ ui.message("rwandaemr.pathology.queue.subtitle") }</p>
+            <h3 class="pq-title">${ ui.encodeHtmlContent(queueTitle) }</h3>
+            <p class="pq-subtitle">${ ui.encodeHtmlContent(queueSubtitle) }</p>
         </div>
         <div class="pq-summary" id="pq-summary"></div>
     </div>
@@ -137,7 +141,7 @@
                 <select id="pq-status">
                     <option value="">${ ui.message("rwandaemr.pathology.queue.all") }</option>
                     <% statuses.each { s -> %>
-                        <option value="${ s.name() }" ${ queueRequest.status == s.name() ? 'selected="selected"' : '' }>${ s.label }</option>
+                        <option value="${ s.name }" ${ queueRequest.status == s.name ? 'selected="selected"' : '' }>${ ui.encodeHtmlContent(s.label) }</option>
                     <% } %>
                     <option value="CANCELLED" ${ queueRequest.status == 'CANCELLED' ? 'selected="selected"' : '' }>${ ui.message("rwandaemr.pathology.queue.cancelled") }</option>
                 </select>
@@ -274,10 +278,11 @@
         };
 
         var REFRESH_MS = 30000;
-        var STORAGE_KEY = 'rwandaemr.pathologyQueue.view';
+        var queueKind = '${ ui.encodeJavaScript(kind) }';
+        var STORAGE_KEY = queueKind === 'PATHOLOGY' ? 'rwandaemr.pathologyQueue.view' : 'rwandaemr.pathologyQueue.view.' + queueKind;
         var dataUrl = '${ openmrsContextPath }/ws/rest/v1/rwandaemr/pathologyqueue';
         var statusUrl = '${ openmrsContextPath }/ws/rest/v1/rwandaemr/pathologyqueue/status';
-        var pageUrl = '${ ui.pageLink("rwandaemr", "pathology/pathologyQueue") }';
+        var pageUrl = '${ ui.pageLink("rwandaemr", queuePage) }';
         var dashboardUrl = '${ ui.pageLink("coreapps", "clinicianfacing/patient") }';
         var requestFormUrl = '${ ui.pageLink("htmlformentryui", "htmlform/viewEncounterWithHtmlForm") }';
         var enterReportUrl = '${ ui.pageLink("htmlformentryui", "htmlform/enterHtmlFormWithStandardUi") }';
@@ -601,7 +606,7 @@
             jq.ajax({
                 type: 'GET',
                 url: dataUrl,
-                data: { startDate: f.startDate, endDate: f.endDate, inLab: f.inLab },
+                data: { startDate: f.startDate, endDate: f.endDate, inLab: f.inLab, kind: queueKind },
                 dataType: 'json',
                 cache: false
             }).done(function(result) {

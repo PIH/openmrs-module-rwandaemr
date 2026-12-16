@@ -25,7 +25,8 @@ public class PathologyReportLockTest {
 	public void setUp() {
 		repository = mock(PathologyCaseRepository.class);
 		config = mock(PathologyConfig.class);
-		when(config.getReportFormUuid()).thenReturn("report-form");
+		when(config.getReportFormUuid(PathologyCaseKind.PATHOLOGY)).thenReturn("report-form");
+		when(config.getReportFormUuid(PathologyCaseKind.CYTOLOGY)).thenReturn("cytology-report-form");
 		lock = new PathologyReportLock(repository, config) {
 			@Override
 			protected boolean canChangeSignedOutReports() {
@@ -56,6 +57,15 @@ public class PathologyReportLockTest {
 		assertThrows(APIException.class, () -> lock.checkNotLocked(obs));
 		pathologist = true;
 		assertDoesNotThrow(() -> lock.checkNotLocked(report));
+	}
+
+	@Test
+	public void shouldLockASignedOutCytologyReportToo() {
+		pathologyCase.setKind(PathologyCaseKind.CYTOLOGY);
+		pathologyCase.setStatus(PathologyStatus.SIGNED_OUT);
+		report.getForm().setUuid("cytology-report-form");
+
+		assertThrows(APIException.class, () -> lock.checkNotLocked(report));
 	}
 
 	@Test

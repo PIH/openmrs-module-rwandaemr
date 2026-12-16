@@ -22,6 +22,15 @@ ${ ui.includeFragment("coreapps", "patientHeader", [ patient: patient.patient ])
                 "returnUrl": ui.pageLink("rwandaemr", "patient/pathologyOrders", ["patientId": patient.id])
             ])}';
         });
+        <% if (cytologyRequestForm) { %>
+        jq("#add-cytology-button").click(function(event) {
+            document.location.href = '${ui.pageLink("htmlformentryui", "htmlform/enterHtmlFormWithStandardUi", [
+                "patientId": patient.id,
+                "definitionUiResource": cytologyRequestForm,
+                "returnUrl": ui.pageLink("rwandaemr", "patient/pathologyOrders", ["patientId": patient.id])
+            ])}';
+        });
+        <% } %>
     });
 </script>
 
@@ -39,6 +48,9 @@ ${ ui.includeFragment("coreapps", "patientHeader", [ patient: patient.patient ])
 
 <div style="width:100%; text-align: right; padding-bottom: 5px;">
     <button id="add-button">${ui.message("rwandaemr.drugAdministrations.add")}</button>
+    <% if (cytologyRequestForm) { %>
+        <button id="add-cytology-button">${ ui.message("rwandaemr.cytology.orders.add") }</button>
+    <% } %>
 </div>
 
 <table id="pathology-order-table">
@@ -110,5 +122,8 @@ ${ ui.includeFragment("coreapps", "patientHeader", [ patient: patient.patient ])
     <input id="return-button" type="button" class="cancel" value="${ ui.message("rwandaemr.encounterList.return") }"/>
     <% if (canSeeQueue) { %>
         <a href="${ ui.pageLink("rwandaemr", "pathology/pathologyQueue") }" style="margin-left: 12px;">${ ui.message("rwandaemr.pathology.orders.queue") } &rarr;</a>
+        <% if (cytologyRequestForm) { %>
+            <a href="${ ui.pageLink("rwandaemr", "pathology/cytologyQueue") }" style="margin-left: 12px;">${ ui.message("rwandaemr.cytology.orders.queue") } &rarr;</a>
+        <% } %>
     <% } %>
 </div>

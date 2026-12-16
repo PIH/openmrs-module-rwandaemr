@@ -3,6 +3,7 @@ package org.openmrs.module.rwandaemr.pathology.queue;
 import lombok.Getter;
 import lombok.Setter;
 import org.openmrs.module.rwandaemr.billing.PaymentStatus;
+import org.openmrs.module.rwandaemr.pathology.PathologyCaseKind;
 import org.openmrs.module.rwandaemr.pathology.PathologyStatus;
 
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ public class PathologyQueueRow {
 	private String encounterUuid;
 	private Integer caseId;
 	private String accessionNumber;
+	private PathologyCaseKind kind = PathologyCaseKind.PATHOLOGY;
 	private PathologyStatus status;
 	/**
 	 * True when every test of the request was cancelled before the lab received the specimen
@@ -58,7 +60,7 @@ public class PathologyQueueRow {
 	private List<HistoryEntry> history = new ArrayList<HistoryEntry>();
 
 	public String getStatusLabel() {
-		return cancelled ? "Cancelled" : status.getLabel();
+		return cancelled ? "Cancelled" : kind.getStatusLabel(status);
 	}
 
 	/**

@@ -1,6 +1,7 @@
 package org.openmrs.module.rwandaemr.pathology;
 
 import org.openmrs.Encounter;
+import org.openmrs.Form;
 import org.openmrs.Obs;
 import org.openmrs.api.APIException;
 import org.openmrs.api.context.Context;
@@ -33,16 +34,27 @@ public class PathologyReportLock {
 	public void checkNotLocked(Object object) {
 		Encounter encounter = object instanceof Encounter ? (Encounter) object
 				: object instanceof Obs ? ((Obs) object).getEncounter() : null;
-		// Only the report form's encounters are pathology reports, so other saves are not looked up
-		String reportForm = pathologyConfig.getReportFormUuid();
-		if (encounter == null || encounter.getEncounterId() == null || encounter.getForm() == null || reportForm == null
-				|| !reportForm.equals(encounter.getForm().getUuid()) || canChangeSignedOutReports()) {
+		// Only the encounters of the report forms are pathology or cytology reports, so other saves are not looked up
+		if (encounter == null || encounter.getEncounterId() == null || !isReportForm(encounter.getForm())
+				|| canChangeSignedOutReports()) {
 			return;
 		}
 		PathologyCase pathologyCase = caseRepository.getCaseByReport(encounter.getEncounterId());
 		if (pathologyCase != null && pathologyCase.getStatus() == PathologyStatus.SIGNED_OUT) {
 			throw new APIException(LOCKED_MESSAGE);
 		}
+	}
+
+	private boolean isReportForm(Form form) {
+		if (form == null) {
+			return false;
+		}
+		for (PathologyCaseKind kind : PathologyCaseKind.values()) {
+			if (form.getUuid().equals(pathologyConfig.getReportFormUuid(kind))) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	protected boolean canChangeSignedOutReports() {

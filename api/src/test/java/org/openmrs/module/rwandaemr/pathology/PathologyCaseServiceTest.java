@@ -2,6 +2,7 @@ package org.openmrs.module.rwandaemr.pathology;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openmrs.Concept;
 import org.openmrs.Encounter;
 import org.openmrs.Order;
 import org.openmrs.OrderType;
@@ -27,6 +28,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -37,6 +39,7 @@ public class PathologyCaseServiceTest {
 
 	private OrderType pathologyOrderType;
 	private PathologyAccessionNumberGenerator accessionNumberGenerator;
+	private Set<Concept> cytologyTests;
 	private InMemoryCaseRepository caseRepository;
 	private Set<String> privileges;
 	private List<UpdatedOrder> updatedOrders;
@@ -52,8 +55,12 @@ public class PathologyCaseServiceTest {
 		pathologyOrderType = new OrderType(5);
 		PathologyConfig pathologyConfig = mock(PathologyConfig.class);
 		when(pathologyConfig.getPathologyOrderType()).thenReturn(pathologyOrderType);
+		when(pathologyConfig.getKind(any())).thenCallRealMethod();
+		cytologyTests = new HashSet<Concept>();
+		when(pathologyConfig.getOrderables(PathologyCaseKind.CYTOLOGY)).thenReturn(cytologyTests);
 		accessionNumberGenerator = mock(PathologyAccessionNumberGenerator.class);
-		when(accessionNumberGenerator.next()).thenReturn("PT26-0001", "PT26-0002");
+		when(accessionNumberGenerator.next(PathologyCaseKind.PATHOLOGY)).thenReturn("PT26-0001", "PT26-0002");
+		when(accessionNumberGenerator.next(PathologyCaseKind.CYTOLOGY)).thenReturn("CT26-0001", "CT26-0002");
 		caseRepository = new InMemoryCaseRepository();
 		privileges = new HashSet<String>();
 		privileges.add(PathologyConfig.PRIVILEGE_PROCESS_SPECIMENS);
@@ -131,7 +138,7 @@ public class PathologyCaseServiceTest {
 
 		IllegalStateException e = assertThrows(IllegalStateException.class, () -> service.receive(encounter));
 		assertThat(e.getMessage(), containsString("received"));
-		verify(accessionNumberGenerator, times(1)).next();
+		verify(accessionNumberGenerator, times(1)).next(any(PathologyCaseKind.class));
 	}
 
 	@Test
@@ -140,7 +147,7 @@ public class PathologyCaseServiceTest {
 
 		IllegalStateException e = assertThrows(IllegalStateException.class, () -> service.receive(empty));
 		assertThat(e.getMessage(), containsString("no pathology tests"));
-		verify(accessionNumberGenerator, never()).next();
+		verify(accessionNumberGenerator, never()).next(any(PathologyCaseKind.class));
 	}
 
 	@Test
@@ -325,7 +332,7 @@ public class PathologyCaseServiceTest {
 		assertThat(pathologyCase.getStatus(), equalTo(PathologyStatus.REJECTED));
 		assertThat(pathologyCase.getRejectionReason(), equalTo("Not labelled"));
 		assertThat(pathologyCase.getAccessionNumber(), nullValue());
-		verify(accessionNumberGenerator, never()).next();
+		verify(accessionNumberGenerator, never()).next(any(PathologyCaseKind.class));
 		assertThat(updatedOrders, hasSize(2));
 		for (UpdatedOrder updated : updatedOrders) {
 			assertThat(updated.fulfillerStatus, equalTo(Order.FulfillerStatus.DECLINED));
@@ -362,6 +369,84 @@ public class PathologyCaseServiceTest {
 
 	private Set<PathologyStatus> steps(PathologyStatus... steps) {
 		return new HashSet<PathologyStatus>(Arrays.asList(steps));
+	}
+
+	/**
+	 * @return a request of cytology tests, ordered with the pathology order type
+	 */
+	private Encounter cytologyRequest() {
+		Concept fluidCytology = new Concept(300);
+		cytologyTests.add(fluidCytology);
+		Encounter request = new Encounter(30);
+		addOrder(request, 31, pathologyOrderType).setConcept(fluidCytology);
+		return request;
+	}
+
+	@Test
+	public void shouldGiveACytologyRequestItsOwnKindAndAccessionNumber() {
+		Encounter request = cytologyRequest();
+		assertThat(service.getKind(request), equalTo(PathologyCaseKind.CYTOLOGY));
+		assertThat(service.getKind(encounter), equalTo(PathologyCaseKind.PATHOLOGY));
+
+		PathologyCase cytologyCase = service.receive(request);
+		assertThat(cytologyCase.getKind(), equalTo(PathologyCaseKind.CYTOLOGY));
+		assertThat(cytologyCase.getAccessionNumber(), equalTo("CT26-0001"));
+		assertThat(service.receive(encounter).getAccessionNumber(), equalTo("PT26-0001"));
+	}
+
+	@Test
+	public void shouldPutACytologyCaseUnderReviewWhenItsReportIsSavedThenLetAPathologistSignItOut() {
+		Encounter request = cytologyRequest();
+		service.receive(request);
+
+		PathologyCase cytologyCase = service.recordReport(request, report, steps());
+		assertThat(cytologyCase.getStatus(), equalTo(PathologyStatus.SENT_FOR_REVIEW));
+		assertThat(PathologyCaseKind.CYTOLOGY.getStatusLabel(cytologyCase.getStatus()), equalTo("Under review"));
+		assertThat(updatedOrders.get(updatedOrders.size() - 1).fulfillerStatus, equalTo(Order.FulfillerStatus.IN_PROGRESS));
+
+		// Saving the report again changes nothing
+		assertThat(service.recordReport(request, report, steps()).getStatus(), equalTo(PathologyStatus.SENT_FOR_REVIEW));
+
+		privileges.add(PathologyConfig.PRIVILEGE_SIGN_OUT);
+		assertThat(service.signOut(request).getStatus(), equalTo(PathologyStatus.SIGNED_OUT));
+		assertThat(caseRepository.history, contains(PathologyStatus.RECEIVED, PathologyStatus.SENT_FOR_REVIEW,
+				PathologyStatus.SIGNED_OUT));
+	}
+
+	@Test
+	public void shouldNotGrossOrProcessACytologyCase() {
+		Encounter request = cytologyRequest();
+		service.receive(request);
+
+		assertThat(service.getReasonCannotMoveTo(request, PathologyStatus.GROSSED), notNullValue());
+		PathologyCase cytologyCase = service.recordReport(request, report,
+				steps(PathologyStatus.GROSSED, PathologyStatus.PROCESSED));
+		assertThat(cytologyCase.getStatus(), equalTo(PathologyStatus.SENT_FOR_REVIEW));
+	}
+
+	@Test
+	public void shouldNotSignOutACytologyCaseBeforeItsReportIsSaved() {
+		Encounter request = cytologyRequest();
+		service.receive(request);
+		privileges.add(PathologyConfig.PRIVILEGE_SIGN_OUT);
+
+		IllegalStateException e = assertThrows(IllegalStateException.class, () -> service.signOut(request));
+		assertThat(e.getMessage(), containsString("cannot be moved to signed out"));
+	}
+
+	@Test
+	public void shouldRejectACytologySpecimenOnlyBeforeItIsUnderReview() {
+		Encounter rejected = cytologyRequest();
+		PathologyCase rejectedCase = service.reject(rejected, "Not labelled");
+		assertThat(rejectedCase.getKind(), equalTo(PathologyCaseKind.CYTOLOGY));
+		assertThat(rejectedCase.getAccessionNumber(), nullValue());
+
+		Encounter underReview = new Encounter(40);
+		addOrder(underReview, 41, pathologyOrderType).setConcept(cytologyTests.iterator().next());
+		service.receive(underReview);
+		service.recordReport(underReview, new Encounter(42), steps());
+		IllegalStateException e = assertThrows(IllegalStateException.class, () -> service.reject(underReview, "Too late"));
+		assertThat(e.getMessage(), containsString("under review cannot be moved to rejected"));
 	}
 
 	private TestOrder addOrder(Encounter encounter, int orderId, OrderType orderType) {
@@ -428,6 +513,7 @@ public class PathologyCaseServiceTest {
 			ret.setPathologyCaseId(pathologyCase.getPathologyCaseId());
 			ret.setEncounterId(pathologyCase.getEncounterId());
 			ret.setAccessionNumber(pathologyCase.getAccessionNumber());
+			ret.setKind(pathologyCase.getKind());
 			ret.setStatus(pathologyCase.getStatus());
 			ret.setRejectionReason(pathologyCase.getRejectionReason());
 			ret.setReportEncounter(pathologyCase.getReportEncounter());

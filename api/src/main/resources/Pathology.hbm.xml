@@ -13,6 +13,12 @@
 		<property name="uuid" type="java.lang.String" column="uuid" length="38" not-null="true" unique="true"/>
 		<property name="encounterId" type="java.lang.Integer" column="encounter_id" not-null="true" unique="true"/>
 		<property name="accessionNumber" type="java.lang.String" column="accession_number" length="50"/>
+		<property name="kind" column="kind" length="30" not-null="true">
+			<type name="org.hibernate.type.EnumType">
+				<param name="enumClass">org.openmrs.module.rwandaemr.pathology.PathologyCaseKind</param>
+				<param name="useNamed">true</param>
+			</type>
+		</property>
 		<property name="status" column="status" length="30" not-null="true">
 			<type name="org.hibernate.type.EnumType">
 				<param name="enumClass">org.openmrs.module.rwandaemr.pathology.PathologyStatus</param>

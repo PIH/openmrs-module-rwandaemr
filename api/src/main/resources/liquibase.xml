@@ -1231,4 +1231,17 @@
         </addColumn>
     </changeSet>
 
+    <!-- RWA-1153: cytology cases are kept with the pathology cases, and told apart by their kind -->
+    <changeSet id="RWA-1153-pathology-case-kind" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="rwandaemr_pathology_case"/>
+            <not><columnExists tableName="rwandaemr_pathology_case" columnName="kind"/></not>
+        </preConditions>
+        <addColumn tableName="rwandaemr_pathology_case">
+            <column name="kind" type="varchar(30)" defaultValue="PATHOLOGY">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>
