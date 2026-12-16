@@ -43,6 +43,8 @@ public class HtmlFormEntrySetup implements Setup {
 
     public static final String APPOINTMENT_BOOKING_TAG = "appointmentBooking";
 
+    public static final String RADIOLOGY_REPORT_ORDER_TAG = "radiologyReportOrder";
+
     public static final String INSURANCE_APPROVAL_CHECK_TAG = "insuranceApprovalCheck";
 
     /**
@@ -83,6 +85,9 @@ public class HtmlFormEntrySetup implements Setup {
         AppointmentBookingTagHandler appointmentBookingTagHandler = new AppointmentBookingTagHandler();
         htmlFormEntryService.addHandler(APPOINTMENT_BOOKING_TAG, appointmentBookingTagHandler);
         log.warn("Registered " + APPOINTMENT_BOOKING_TAG + " tag with htmlformentry");
+
+        htmlFormEntryService.addHandler(RADIOLOGY_REPORT_ORDER_TAG, new RadiologyReportOrderTagHandler());
+        log.warn("Registered " + RADIOLOGY_REPORT_ORDER_TAG + " tag with htmlformentry");
 
         htmlFormEntryService.addHandler(INSURANCE_APPROVAL_CHECK_TAG, new InsuranceApprovalCheckTagHandler());
         htmlFormEntryService.addHandler(MMI_APPROVAL_CHECK_TAG, new InsuranceApprovalCheckTagHandler());
