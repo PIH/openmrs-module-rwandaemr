@@ -48,6 +48,9 @@ public interface QueueService extends OpenmrsService {
      */
     Location getLaboratoryServicePoint();
 
+    QueueEntry addPatientToQueue(Encounter encounter, Location servicePoint, QueuePriority priority,
+                                 String comments);
+
     Location resolveServicePointFromServiceRequestedConcept(Concept concept);
 
     QueueEntry getActiveQueueEntry(Patient patient, Location servicePoint, Date date);

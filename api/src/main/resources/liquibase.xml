@@ -1155,4 +1155,200 @@
         </createIndex>
     </changeSet>
 
+    <!-- RHIP Unified Insurance Integration Guide: MMI, section 7. MMI keeps one approval per reception and decides each
+         procedure line on its own (approved quantity and price, the approver's reason, whether it is billed). -->
+    <changeSet id="20261125-rhip-approval-reception-and-line-decision" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="rhip_approval_request_log"/>
+            <not><columnExists tableName="rhip_approval_request_log" columnName="visit_reference_number"/></not>
+        </preConditions>
+        <addColumn tableName="rhip_approval_request_log">
+            <column name="visit_reference_number" type="varchar(100)"/>
+            <column name="approved_quantity" type="decimal(20,2)"/>
+            <column name="approved_unit_price" type="decimal(20,2)"/>
+            <column name="decision_reason" type="text"/>
+            <column name="billed" type="boolean"/>
+            <column name="decided_by" type="varchar(255)"/>
+            <column name="decided_at" type="varchar(50)"/>
+            <column name="last_status_check" type="datetime"/>
+        </addColumn>
+        <createIndex tableName="rhip_approval_request_log" indexName="idx_rhip_approval_visit_reference">
+            <column name="visit_reference_number"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- RWA-1063: every RHIP call now takes the facility FOSA ID from mohbilling.rhipVoucher.defaultFosaId. When that is
+         not set, copy it from where earlier versions read it: rwandaemr.insuranceIntegration.facilityFosaId, then
+         rwandaemr.insuranceEligibility.patientReceptionFacilityFosaIdOverride, then the FOSA ID location attribute when
+         all locations that have one share the same value. -->
+    <changeSet id="RWA-1063-copy-facility-fosa-id-to-mohbilling" author="bniyonshuti" dbms="mysql,mariadb">
+        <sql splitStatements="true">
+            SET @fosa_id := COALESCE(
+                (SELECT NULLIF(TRIM(property_value), '') FROM global_property WHERE property = 'rwandaemr.insuranceIntegration.facilityFosaId'),
+                (SELECT NULLIF(TRIM(property_value), '') FROM global_property WHERE property = 'rwandaemr.insuranceEligibility.patientReceptionFacilityFosaIdOverride'),
+                (SELECT MIN(TRIM(la.value_reference))
+                   FROM location_attribute la
+                   JOIN location_attribute_type lat ON lat.location_attribute_type_id = la.attribute_type_id
+                  WHERE lat.uuid = 'eb844bfb-b1d9-11ef-8756-0242ac120002' AND la.voided = 0 AND TRIM(la.value_reference) != ''
+                 HAVING COUNT(DISTINCT TRIM(la.value_reference)) = 1));
+
+            UPDATE global_property SET property_value = @fosa_id
+             WHERE property = 'mohbilling.rhipVoucher.defaultFosaId' AND (property_value IS NULL OR TRIM(property_value) = '')
+               AND @fosa_id IS NOT NULL;
+
+            INSERT INTO global_property (property, property_value, description, uuid)
+            SELECT 'mohbilling.rhipVoucher.defaultFosaId', @fosa_id, 'Facility FOSA ID sent on every RHIP call', UUID()
+              FROM DUAL
+             WHERE @fosa_id IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM global_property WHERE property = 'mohbilling.rhipVoucher.defaultFosaId');
+        </sql>
+    </changeSet>
+
+    <!-- Mapped with Hibernate as OpenMRS data (RhipInsurance.hbm.xml): a uuid and void fields for every row -->
+    <changeSet id="RWA-1142-rhip_approval_request_log-openmrs-data" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="rhip_approval_request_log"/>
+            <not><columnExists tableName="rhip_approval_request_log" columnName="uuid"/></not>
+        </preConditions>
+        <addColumn tableName="rhip_approval_request_log">
+            <column name="uuid" type="char(38)"/>
+            <column name="date_requested" type="datetime"/>
+            <column name="voided" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="voided_by" type="int"/>
+            <column name="date_voided" type="datetime"/>
+            <column name="void_reason" type="varchar(255)"/>
+        </addColumn>
+        <update tableName="rhip_approval_request_log">
+            <column name="uuid" valueComputed="uuid()"/>
+        </update>
+        <update tableName="rhip_approval_request_log">
+            <column name="date_requested" valueComputed="coalesce(date_changed, date_created)"/>
+        </update>
+        <addNotNullConstraint tableName="rhip_approval_request_log" columnName="uuid" columnDataType="char(38)"/>
+        <addUniqueConstraint tableName="rhip_approval_request_log" columnNames="uuid" constraintName="rhip_approval_request_log_uuid"/>
+        <addForeignKeyConstraint constraintName="fk_rhip_approval_request_log_voided_by" baseTableName="rhip_approval_request_log"
+                                 baseColumnNames="voided_by" referencedTableName="users" referencedColumnNames="user_id"/>
+    </changeSet>
+
+    <!-- Mapped with Hibernate as OpenMRS data (RhipInsurance.hbm.xml): a uuid and void fields for every row -->
+    <changeSet id="RWA-1142-mmi_patient_reception_log-openmrs-data" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="mmi_patient_reception_log"/>
+            <not><columnExists tableName="mmi_patient_reception_log" columnName="uuid"/></not>
+        </preConditions>
+        <addColumn tableName="mmi_patient_reception_log">
+            <column name="uuid" type="char(38)"/>
+            <column name="changed_by" type="int"/>
+            <column name="date_changed" type="datetime"/>
+            <column name="voided" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="voided_by" type="int"/>
+            <column name="date_voided" type="datetime"/>
+            <column name="void_reason" type="varchar(255)"/>
+        </addColumn>
+        <update tableName="mmi_patient_reception_log">
+            <column name="uuid" valueComputed="uuid()"/>
+        </update>
+        <addNotNullConstraint tableName="mmi_patient_reception_log" columnName="uuid" columnDataType="char(38)"/>
+        <addUniqueConstraint tableName="mmi_patient_reception_log" columnNames="uuid" constraintName="mmi_patient_reception_log_uuid"/>
+        <addForeignKeyConstraint constraintName="fk_mmi_patient_reception_log_changed_by" baseTableName="mmi_patient_reception_log"
+                                 baseColumnNames="changed_by" referencedTableName="users" referencedColumnNames="user_id"/>
+        <addForeignKeyConstraint constraintName="fk_mmi_patient_reception_log_voided_by" baseTableName="mmi_patient_reception_log"
+                                 baseColumnNames="voided_by" referencedTableName="users" referencedColumnNames="user_id"/>
+    </changeSet>
+
+    <!-- RWA-1077: SMS go through rbcmessaging; the module's own SMS gateway settings and the payment clearance SMS are removed. -->
+    <changeSet id="RWA-1077-remove-sms-gateway-and-payment-clearance-settings" author="bniyonshuti">
+        <delete tableName="global_property">
+            <where>property like 'rwandaemr.sms.%' or property like 'rwandaemr.labNotification.intouch.%' or property = 'rwandaemr.paymentClearance.messageTemplate'</where>
+        </delete>
+    </changeSet>
+
+    <changeSet id="RWA-1077-drop-payment-clearance-sms-log" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="payment_clearance_sms_log"/>
+        </preConditions>
+        <comment>The payment clearance SMS is no longer used</comment>
+        <dropTable tableName="payment_clearance_sms_log"/>
+    </changeSet>
+
+    <changeSet id="20261029-add-pathology-case-report-encounter" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="rwandaemr_pathology_case" columnName="report_encounter_id"/></not>
+        </preConditions>
+        <comment>The pathology report of each case: saving the report moves the case through the lab</comment>
+        <addColumn tableName="rwandaemr_pathology_case">
+            <column name="report_encounter_id" type="int">
+                <constraints unique="true" foreignKeyName="pathology_case_report_encounter_fk" references="encounter(encounter_id)"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- Mapped with Hibernate as OpenMRS data (Pathology.hbm.xml): a uuid and void fields for every row -->
+    <changeSet id="RWA-1090-rwandaemr_pathology_case-openmrs-data" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="rwandaemr_pathology_case"/>
+            <not><columnExists tableName="rwandaemr_pathology_case" columnName="uuid"/></not>
+        </preConditions>
+        <addColumn tableName="rwandaemr_pathology_case">
+            <column name="uuid" type="char(38)"/>
+            <column name="voided" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="voided_by" type="int"/>
+            <column name="date_voided" type="datetime"/>
+            <column name="void_reason" type="varchar(255)"/>
+        </addColumn>
+        <update tableName="rwandaemr_pathology_case">
+            <column name="uuid" valueComputed="uuid()"/>
+        </update>
+        <addNotNullConstraint tableName="rwandaemr_pathology_case" columnName="uuid" columnDataType="char(38)"/>
+        <addUniqueConstraint tableName="rwandaemr_pathology_case" columnNames="uuid" constraintName="pathology_case_uuid"/>
+        <addForeignKeyConstraint constraintName="pathology_case_voided_by_fk" baseTableName="rwandaemr_pathology_case"
+                                 baseColumnNames="voided_by" referencedTableName="users" referencedColumnNames="user_id"/>
+    </changeSet>
+
+    <!-- Mapped with Hibernate as OpenMRS data (Pathology.hbm.xml): a uuid and void fields for every row -->
+    <changeSet id="RWA-1090-rwandaemr_pathology_case_status-openmrs-data" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="rwandaemr_pathology_case_status"/>
+            <not><columnExists tableName="rwandaemr_pathology_case_status" columnName="uuid"/></not>
+        </preConditions>
+        <addColumn tableName="rwandaemr_pathology_case_status">
+            <column name="uuid" type="char(38)"/>
+            <column name="changed_by" type="int"/>
+            <column name="date_changed" type="datetime"/>
+            <column name="voided" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="voided_by" type="int"/>
+            <column name="date_voided" type="datetime"/>
+            <column name="void_reason" type="varchar(255)"/>
+        </addColumn>
+        <update tableName="rwandaemr_pathology_case_status">
+            <column name="uuid" valueComputed="uuid()"/>
+        </update>
+        <addNotNullConstraint tableName="rwandaemr_pathology_case_status" columnName="uuid" columnDataType="char(38)"/>
+        <addUniqueConstraint tableName="rwandaemr_pathology_case_status" columnNames="uuid" constraintName="pathology_case_status_uuid"/>
+        <addForeignKeyConstraint constraintName="pathology_case_status_changed_by_fk" baseTableName="rwandaemr_pathology_case_status"
+                                 baseColumnNames="changed_by" referencedTableName="users" referencedColumnNames="user_id"/>
+        <addForeignKeyConstraint constraintName="pathology_case_status_voided_by_fk" baseTableName="rwandaemr_pathology_case_status"
+                                 baseColumnNames="voided_by" referencedTableName="users" referencedColumnNames="user_id"/>
+    </changeSet>
+
+    <!-- RWA-1111: the SMS telling the patient that the result is available, sent when the case is signed out -->
+    <changeSet id="RWA-1111-pathology-case-patient-notified" author="bniyonshuti">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="rwandaemr_pathology_case"/>
+            <not><columnExists tableName="rwandaemr_pathology_case" columnName="date_patient_notified"/></not>
+        </preConditions>
+        <addColumn tableName="rwandaemr_pathology_case">
+            <column name="date_patient_notified" type="datetime"/>
+            <column name="patient_notification_error" type="varchar(255)"/>
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

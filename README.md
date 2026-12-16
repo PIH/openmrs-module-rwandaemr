@@ -179,6 +179,62 @@ Patient`. Queue administrators need `RwandaEMR Queue: Configure` for service
 point mappings and `RwandaEMR Queue: View All Locations` for cross-location
 visibility.
 
+### HTML Form Entry queueing patient tag
+
+RwandaEMR registers the custom `<queueingPatient/>` HTML Form Entry tag when
+the module starts. Add the tag inside an HTML Form Entry form to let the user
+send a patient to a queue service point during form submission:
+
+```xml
+<queueingPatient/>
+```
+
+The tag displays a **Service point** dropdown listing all locations tagged as
+`Login Location`, and a **Priority** dropdown with the supported queue
+priorities (Emergency, Elderly, Pregnant, Child, Disability, Not Emergency).
+The section is titled **Queueing Patient in Service**.
+
+When the form is submitted, RwandaEMR creates a queue entry with status
+`WAITING` at the selected service point. The same duplicate prevention used by
+registration applies: if the patient already has an active queue entry at the
+selected service point within 24 hours, the existing entry is returned instead
+of creating a duplicate.
+
+The tag supports ENTER and EDIT modes. In VIEW mode it displays an informational
+message. Only one `<queueingPatient/>` tag should be used in a form.
+
+#### Tag attributes
+
+| Attribute | Default | Description |
+| --- | --- | --- |
+| `id` | `queueing-patient` | HTML identifier for the widget. It must start with a letter and contain only letters, numbers, `_`, or `-`. |
+| `required` | `false` | Set to `true` to require a service point selection when entering a new form. |
+| `showPriority` | `true` | Set to `false` to hide the priority dropdown. Priority defaults to `NORMAL` when hidden. |
+
+Basic usage with all defaults (not required, priority shown):
+
+```xml
+<queueingPatient/>
+```
+
+Require a service point selection:
+
+```xml
+<queueingPatient required="true"/>
+```
+
+Hide the priority dropdown:
+
+```xml
+<queueingPatient showPriority="false"/>
+```
+
+#### Configuration and permissions
+
+The available service points are all OpenMRS locations tagged as
+`Login Location`. The user entering the form needs `RwandaEMR Queue: Manage`
+so the tag can create the queue entry.
+
 ## Service-point appointments
 
 The appointment capacity feature is separate from the legacy
@@ -234,6 +290,12 @@ schedules that still have capacity. Each option displays the date, remaining
 capacity, assigned provider, and timetable note. The Request Appointment page
 uses the same information and order.
 
+The tag supports all HTML Form Entry modes. ENTER and EDIT display the booking
+controls; leaving the selection empty while editing does not create another
+booking or block saving the encounter. VIEW displays the patient's booked
+appointment schedules in a read-only table, including date, service point,
+provider, status, and note.
+
 The selected schedule is validated again when the form is submitted. This
 prevents a stale page from booking a schedule that has since been closed or
 filled. After HTML Form Entry successfully saves the encounter, RwandaEMR calls
@@ -251,7 +313,7 @@ The tag supports these optional attributes:
 | Attribute | Default | Description |
 | --- | --- | --- |
 | `id` | `appointment-booking` | HTML identifier for the widget. It must start with a letter and contain only letters, numbers, `_`, or `-`. |
-| `required` | `true` | Set to `false` to allow the form to be submitted without booking an appointment. |
+| `required` | `false` | Set to `true` to require an appointment when entering a new form. |
 | `notes` | empty | Notes saved on the appointment booking. |
 | `servicePoints` | all appointment service points | Comma-separated service points to display. Each value may be an OpenMRS location ID, UUID, or exact location name. |
 
@@ -277,10 +339,10 @@ shown only once. If a configured ID, UUID, or name does not match an available
 appointment service-point location, the form reports an `Unknown appointment
 service point` design error instead of silently displaying an unintended list.
 
-To make appointment selection optional:
+To require appointment selection when entering a new form:
 
 ```xml
-<appointmentBooking required="false"/>
+<appointmentBooking required="true"/>
 ```
 
 #### Configuration and permissions
@@ -302,23 +364,61 @@ hospital is the parent location of the current user's login location. For
 scheduled appointment reminders, where there may be no interactive login
 location, RwandaEMR uses the parent of the appointment service point. The same
 signature is applied to appointment confirmation, reminder and reschedule
-messages, lab-result notifications, custom lab messages, and payment-clearance
-messages. A hospital name already present at the end of a message is not added
+messages, lab-result notifications and custom lab messages. A hospital name already present at the end of a message is not added
 again.
 
 ### Laboratory-result SMS notifications
 
-When `rwandaemr.labNotification.enabled` is `true`, RwandaEMR automatically
-sends the patient an SMS after a test order containing results is successfully
-marked `COMPLETED`. If result validation is required, the SMS is sent only after
-a validator approves the results. The notification runs after the result
-transaction commits, so an SMS gateway failure cannot undo the saved result.
+When `rwandaemr.labNotification.enabled` is `true`, lab staff can notify a
+patient that their results are available with **Notify Patient** on the
+patient grouping view of the lab orders page. This calls
+`POST /ws/rest/v1/rwandaemr/lab/notify` with `{ patientUuid, orderUuids }` and
+sends **one SMS for all of the patient's orders** whose results are ready
+(`COMPLETED`, or validated when result validation is required). Orders that are
+not ready, or were already notified, are skipped and returned in
+`skippedOrders` with the reason; `force: true` sends again.
+The response lists the orders included in the SMS in `orderUuids`.
 
-The patient's configured telephone-number attribute and the shared
-`rwandaemr.sms.*` gateway properties must be configured. The optional
-`rwandaemr.labNotification.messageTemplate` supports `{facility}`,
-`{patientName}`, and `{order}`. Each attempt is recorded in
-`lab_notification_log`; an order with an active `QUEUED`, `DELIVRD`, or
-`ACCEPTD` notification is not sent again. The existing
-`POST /ws/rest/v1/rwandaemr/lab/notify` endpoint remains available for an
-explicit notification or retry.
+The SMS is sent through the rbcmessaging module, so it uses the gateway set for
+the whole server by `rbcmessaging.gateway`: `fdibiz` (default, the MOH FDI Biz
+API with the `rbcmessaging.mohpih.*` settings, as the old laboratory module did)
+or `intouch` (the `rbcmessaging.intouch.*` settings). With InTouch, delivery
+reports are recorded when `rbcmessaging.intouch.deliveryReportURL` points to
+`/ws/rest/v1/rwandaemr/lab/notify/dlr`. The patient's configured
+telephone-number attribute is required.
+
+The optional `rwandaemr.labNotification.messageTemplate` supports
+`{patientName}`, `{facility}`, and `{orders}` (test names, left out of the
+default for privacy); the hospital name is added on a second line. Each order
+is recorded in `lab_notification_log`; an order with an active `QUEUED`,
+`DELIVRD`, or `ACCEPTD` notification is not sent again.
+
+Setting `rwandaemr.labNotification.autoSend` to `true` also sends an SMS
+automatically each time a test order is marked `COMPLETED` (one SMS per order),
+after the result transaction commits.
+
+## Radiology
+
+### Global properties
+
+| Property | Default | |
+|---|---|---|
+| `rwandaemr.radiology.aeTitle.<MODALITY>` | the modality code | The AE Title of the equipment for a modality, sent to PACS in OBR-21 (Scheduled Station AE Title) of each order, for example `rwandaemr.radiology.aeTitle.CT=CT_SCANNER_1`. One property per modality code (`CR`, `CT`, `DX`, `MG`, `MR`, `US`, ...); a modality without one sends its modality code, as before. These properties are not declared by the module: create the ones a site needs. |
+| `rwandaemr.radiology.manualReportModalities` | `US` | Modalities whose reports are entered in OpenMRS by a radiologist; PACS never changes them. |
+| `rwandaemr.radiology.reportForms` | (none) | Tests reported with an HTML form in place of the report editor, as `orderable:formUuid` pairs separated by commas (the orderable is a concept uuid, mapping or id). The form must contain the `<radiologyReportOrder/>` tag. Set per site in the distribution. |
+
+### Reports received from PACS
+
+PACS may send a report again, or failed messages may be processed late, so a report message never replaces a newer one:
+a message whose report date (OBX-14) is before that of the recorded report is ignored, and so is a preliminary report
+when the recorded one is final or corrected. A corrected report sent again unchanged stays a correction. Reports of
+several pages are joined with new lines, keeping the blank lines within a page.
+
+### Reports entered on a form
+
+A form with the `<radiologyReportOrder/>` tag records the report of the test it is saved for: final, signed by the
+radiologist, with the form's answers as its text. A form with no answer is not saved as a report, and a test with a
+draft in the report editor is not offered on the form. Editing the form records a correction only when the report
+changes, so an edit that leaves the report as it was needs no radiology privilege and keeps the radiologist who signed
+it. A question inside an `<obsgroup>` shows the answer of its own group; give questions a `controlId` to match them to
+their answers exactly when a form repeats a question in several obsgroups.

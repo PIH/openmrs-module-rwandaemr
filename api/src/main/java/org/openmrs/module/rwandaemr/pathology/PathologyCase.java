@@ -2,6 +2,9 @@ package org.openmrs.module.rwandaemr.pathology;
 
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.commons.lang.BooleanUtils;
+import org.openmrs.BaseOpenmrsData;
+import org.openmrs.Encounter;
 
 import java.util.Date;
 
@@ -11,10 +14,13 @@ import java.util.Date;
  */
 @Getter
 @Setter
-public class PathologyCase {
+public class PathologyCase extends BaseOpenmrsData {
 
 	private Integer pathologyCaseId;
 
+	/**
+	 * The request encounter
+	 */
 	private Integer encounterId;
 
 	/**
@@ -26,11 +32,46 @@ public class PathologyCase {
 
 	private String rejectionReason;
 
-	private Integer creator;
+	/**
+	 * The pathology report, whose results move the case through the lab, or null until the report is first saved
+	 */
+	private Encounter reportEncounter;
 
-	private Date dateCreated;
+	/**
+	 * When the patient was sent the SMS that their result is available, after the case was signed out
+	 */
+	private Date datePatientNotified;
 
-	private Integer changedBy;
+	/**
+	 * Why the SMS could not be sent, if it failed
+	 */
+	private String patientNotificationError;
 
-	private Date dateChanged;
+	@Override
+	public Integer getId() {
+		return pathologyCaseId;
+	}
+
+	@Override
+	public void setId(Integer id) {
+		this.pathologyCaseId = id;
+	}
+
+	/**
+	 * @return the report of the case, or null if it has none or it was voided: a voided report no longer reports the case,
+	 * which can then be reported again
+	 */
+	public Encounter getActiveReportEncounter() {
+		return reportEncounter == null || BooleanUtils.isTrue(reportEncounter.getVoided()) ? null : reportEncounter;
+	}
+
+	public Integer getReportEncounterId() {
+		Encounter report = getActiveReportEncounter();
+		return report == null ? null : report.getEncounterId();
+	}
+
+	public String getReportEncounterUuid() {
+		Encounter report = getActiveReportEncounter();
+		return report == null ? null : report.getUuid();
+	}
 }

@@ -19,7 +19,7 @@ import org.openmrs.module.rwandaemr.RwandaEmrConfig;
 import org.openmrs.module.rwandaemr.billing.OrderPaymentLookup.OrderPayment;
 import org.openmrs.module.rwandaemr.billing.PaymentStatus;
 import org.openmrs.module.rwandaemr.pathology.PathologyCase;
-import org.openmrs.module.rwandaemr.pathology.PathologyCaseRepository.StatusChange;
+import org.openmrs.module.rwandaemr.pathology.PathologyCaseStatusChange;
 import org.openmrs.module.rwandaemr.pathology.PathologyConfig;
 import org.openmrs.module.rwandaemr.pathology.PathologyStatus;
 
@@ -28,6 +28,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -45,6 +46,7 @@ public class PathologyQueueServiceTest {
 
 	private UserService userService;
 	private PathologyQueueService service;
+	private Concept facility;
 	private Concept hospital;
 	private Concept hospitalNonCoded;
 	private Concept specimen;
@@ -54,6 +56,8 @@ public class PathologyQueueServiceTest {
 	private Concept boneMarrow;
 	private Encounter encounter;
 	private Date orderTime;
+
+	private Concept surgeryDateQuestion;
 
 	@BeforeEach
 	public void setUp() {
@@ -66,11 +70,29 @@ public class PathologyQueueServiceTest {
 		specimen = concept(3, "Specimen");
 		specimenNonCoded = concept(4, "Specimen, non-coded");
 		otherTests = concept(5, "Tests ordered, non-coded");
+		facility = concept(6, "Facility");
+		when(pathologyConfig.getFacility()).thenReturn(facility);
 		when(pathologyConfig.getHospitalOfOrigin()).thenReturn(hospital);
 		when(pathologyConfig.getHospitalOfOriginNonCoded()).thenReturn(hospitalNonCoded);
 		when(pathologyConfig.getSpecimen()).thenReturn(specimen);
 		when(pathologyConfig.getSpecimenNonCoded()).thenReturn(specimenNonCoded);
 		when(pathologyConfig.getOtherTestsRequested()).thenReturn(otherTests);
+		surgeryDateQuestion = concept(40, "Date of surgery");
+		when(pathologyConfig.getSurgeryDate()).thenReturn(surgeryDateQuestion);
+		// As configured for Butaro, in the order of the request form
+		Map<String, String> clinicalQuestions = new LinkedHashMap<String, String>();
+		clinicalQuestions.put("226ed7ad-b776-4b99-966d-fd818d3302c2", "Diagnosis");
+		clinicalQuestions.put("bb42692c-7721-42fd-8d6d-6583585c2ce1", "Physical exam findings");
+		clinicalQuestions.put("5523d50e-9532-440e-bff0-5697cf61e5fc", "Labs");
+		clinicalQuestions.put("3866b7eb-4d99-4bc0-a817-f7a644d444f2", "Radiology");
+		clinicalQuestions.put("9e74aa34-fc7e-4705-85d2-875818d2395d", "Operative findings");
+		when(pathologyConfig.getClinicalInformationQuestions()).thenReturn(clinicalQuestions);
+		Map<String, String> specimenLetters = new HashMap<String, String>();
+		specimenLetters.put("a967b0ce-1f05-473e-9d6e-c38308b23e25", "A");
+		specimenLetters.put("ec714e68-d257-4319-aae7-76ae2ceb1f2c", "B");
+		specimenLetters.put("1ce6c679-c895-4007-815a-b778e462f526", "C");
+		specimenLetters.put("057c58a8-2623-4374-a288-c0d62d5b4318", "D");
+		when(pathologyConfig.getSpecimenGroupLetters()).thenReturn(specimenLetters);
 		biopsy = concept(10, "Examination of a biopsy");
 		boneMarrow = concept(11, "Bone marrow aspirate and/or biopsy");
 
@@ -139,7 +161,7 @@ public class PathologyQueueServiceTest {
 	public void shouldShowTheCaseAndWhoMovedIt() throws Exception {
 		PathologyCase pathologyCase = new PathologyCase();
 		pathologyCase.setPathologyCaseId(3);
-		pathologyCase.setAccessionNumber("PAT2026-0007");
+		pathologyCase.setAccessionNumber("PT26-0007");
 		pathologyCase.setStatus(PathologyStatus.GROSSED);
 		Date received = new Date(orderTime.getTime() + 60000);
 		Date grossed = new Date(orderTime.getTime() + 120000);
@@ -149,14 +171,14 @@ public class PathologyQueueServiceTest {
 		labTech.setPerson(new Person(40));
 		labTech.addName(new PersonName("Eric", null, "Habimana"));
 		when(userService.getUser(4)).thenReturn(labTech);
-		List<StatusChange> history = Arrays.asList(new StatusChange(PathologyStatus.RECEIVED, null, 4, received),
-				new StatusChange(PathologyStatus.GROSSED, null, 4, grossed));
+		List<PathologyCaseStatusChange> history = Arrays.asList(new PathologyCaseStatusChange(PathologyStatus.RECEIVED, null, new org.openmrs.User(4), received),
+				new PathologyCaseStatusChange(PathologyStatus.GROSSED, null, new org.openmrs.User(4), grossed));
 
 		PathologyQueueRow row = service.toRow(encounter, Collections.singletonList(order(1, "ORD-1", biopsy)),
 				pathologyCase, history, new HashMap<Integer, OrderPayment>(), new HashMap<Integer, String>());
 
 		assertThat(row.getCaseId(), equalTo(3));
-		assertThat(row.getAccessionNumber(), equalTo("PAT2026-0007"));
+		assertThat(row.getAccessionNumber(), equalTo("PT26-0007"));
 		assertThat(row.getStatus(), equalTo(PathologyStatus.GROSSED));
 		assertThat(row.getStatusChangedAt(), equalTo(grossed));
 		assertThat(row.getHistory(), hasSize(2));
@@ -220,6 +242,37 @@ public class PathologyQueueServiceTest {
 	}
 
 	@Test
+	public void shouldShowTheFacilityEnteredOnTheRequestFormAsTheHospitalOfOrigin() throws Exception {
+		encounter.addObs(obs(hospital, concept(30, "Kirehe Hospital"), null));
+		encounter.addObs(obs(facility, null, " Rwamagana Provincial Hospital "));
+
+		PathologyQueueRow row = toRow(Collections.singletonList(order(1, "ORD-1", biopsy)), null,
+				new HashMap<Integer, OrderPayment>());
+
+		assertThat(row.getHospitalOfOrigin(), equalTo("Rwamagana Provincial Hospital"));
+	}
+
+	@Test
+	public void shouldGiveTheDateOfSurgeryAndTheClinicalHistoryOfTheRequestForm() throws Exception {
+		Date surgery = new Date(1761955200000L);
+		Obs surgeryDate = obs(surgeryDateQuestion, null, null);
+		surgeryDate.setValueDatetime(surgery);
+		encounter.addObs(surgeryDate);
+		Concept radiology = concept(41, "Radiology");
+		radiology.setUuid("3866b7eb-4d99-4bc0-a817-f7a644d444f2");
+		encounter.addObs(obs(radiology, null, "Mass on ultrasound"));
+		Concept diagnosis = concept(42, "Diagnosis");
+		diagnosis.setUuid("226ed7ad-b776-4b99-966d-fd818d3302c2");
+		encounter.addObs(obs(diagnosis, concept(43, "Breast mass"), null));
+
+		PathologyQueueRow row = toRow(Collections.singletonList(order(1, "ORD-1", biopsy)), null,
+				new HashMap<Integer, OrderPayment>());
+
+		assertThat(row.getSurgeryDate(), equalTo(surgery));
+		assertThat(row.getClinicalInformation(), equalTo("Diagnosis: Breast mass\nRadiology: Mass on ultrasound"));
+	}
+
+	@Test
 	public void shouldPreferTheHospitalTypedInAndElseWhereTheRequestWasEntered() throws Exception {
 		List<TestOrder> orders = Collections.singletonList(order(1, "ORD-1", biopsy));
 		assertThat(toRow(orders, null, new HashMap<Integer, OrderPayment>()).getHospitalOfOrigin(),
@@ -232,7 +285,7 @@ public class PathologyQueueServiceTest {
 	}
 
 	private PathologyQueueRow toRow(List<TestOrder> orders, PathologyCase pathologyCase, Map<Integer, OrderPayment> payments) {
-		return service.toRow(encounter, orders, pathologyCase, Collections.<StatusChange>emptyList(), payments,
+		return service.toRow(encounter, orders, pathologyCase, Collections.<PathologyCaseStatusChange>emptyList(), payments,
 				new HashMap<Integer, String>());
 	}
 
