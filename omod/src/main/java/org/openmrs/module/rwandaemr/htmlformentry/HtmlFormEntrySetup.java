@@ -43,6 +43,8 @@ public class HtmlFormEntrySetup implements Setup {
 
     public static final String APPOINTMENT_BOOKING_TAG = "appointmentBooking";
 
+    public static final String QUEUEING_PATIENT_TAG = "queueingPatient";
+
     public static final String FORM_ENGINE_RESOURCE_NAME = "formEngine";
 
     public static final String FORM_ENGINE_RESOURCE_VALUE = "htmlformentry";
@@ -74,6 +76,10 @@ public class HtmlFormEntrySetup implements Setup {
         AppointmentBookingTagHandler appointmentBookingTagHandler = new AppointmentBookingTagHandler();
         htmlFormEntryService.addHandler(APPOINTMENT_BOOKING_TAG, appointmentBookingTagHandler);
         log.warn("Registered " + APPOINTMENT_BOOKING_TAG + " tag with htmlformentry");
+
+        QueueingPatientTagHandler queueingPatientTagHandler = new QueueingPatientTagHandler();
+        htmlFormEntryService.addHandler(QUEUEING_PATIENT_TAG, queueingPatientTagHandler);
+        log.warn("Registered " + QUEUEING_PATIENT_TAG + " tag with htmlformentry");
 
         // Add form engine resources
         int numResourcesSaved = 0;

@@ -135,6 +135,47 @@ public class QueueServiceImpl extends BaseOpenmrsService implements QueueService
     }
 
     @Override
+    @Transactional
+    public QueueEntry addPatientToQueue(Encounter encounter, Location servicePoint, QueuePriority priority,
+                                        String comments) {
+        if (encounter == null || encounter.getPatient() == null) {
+            log.warn("Skipping queue creation because encounter or patient is null");
+            return null;
+        }
+        if (servicePoint == null) {
+            log.warn("Skipping queue creation because service point is null");
+            return null;
+        }
+        Date now = new Date();
+        QueueEntry activeEntry = getActiveQueueEntry(encounter.getPatient(), servicePoint, now);
+        if (activeEntry != null) {
+            log.info("Skipping duplicate queue entry for patient " + encounter.getPatient().getUuid()
+                    + ", service point " + servicePoint.getName() + ". Existing queue entry: "
+                    + activeEntry.getUuid());
+            return activeEntry;
+        }
+        QueueEntry queueEntry = new QueueEntry();
+        queueEntry.setUuid(UUID.randomUUID().toString());
+        queueEntry.setPatient(encounter.getPatient());
+        queueEntry.setVisit(encounter.getVisit());
+        queueEntry.setEncounter(encounter);
+        queueEntry.setEncounterLocation(encounter.getLocation());
+        queueEntry.setSessionLocation(getCurrentSessionLocation());
+        queueEntry.setServicePoint(servicePoint);
+        queueEntry.setPriority(priority != null ? priority : QueuePriority.NORMAL);
+        queueEntry.setStatus(QueueStatus.WAITING);
+        queueEntry.setArrivalTime(now);
+        queueEntry.setQueueNumber(generateQueueNumber(servicePoint, now));
+        queueEntry.setComments(comments);
+        setCreationMetadata(queueEntry, now);
+        dao.saveQueueEntry(queueEntry);
+        createQueueStatusHistory(queueEntry, null, QueueStatus.WAITING, "Created from form submission");
+        log.info("Created queue entry " + queueEntry.getQueueNumber() + " for patient "
+                + encounter.getPatient().getUuid() + " at " + servicePoint.getName());
+        return queueEntry;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Location resolveServicePointFromServiceRequestedConcept(Concept concept) {
         QueueServicePointConceptMap conceptMap = dao.getServicePointConceptMapByConcept(concept);
