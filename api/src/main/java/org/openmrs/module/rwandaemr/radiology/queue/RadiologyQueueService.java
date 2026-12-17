@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -75,8 +76,26 @@ public class RadiologyQueueService {
 	 */
 	@Transactional(readOnly = true)
 	public List<RadiologyQueueRow> getQueue(Date fromDate, Date toDate) {
+		return getQueue(fromDate, toDate, RadiologyQueueDateType.REQUESTED);
+	}
+
+	/**
+	 * @return one row per radiology study whose time of the given type (requested, images received or reported) is
+	 * between the given dates, oldest first.  Tests sent to PACS as one combined study share an accession number and make
+	 * up one row.  A study's images received and reported times are those shown on its row: the earliest of its tests.
+	 */
+	@Transactional(readOnly = true)
+	public List<RadiologyQueueRow> getQueue(Date fromDate, Date toDate, RadiologyQueueDateType dateType) {
 		Map<Concept, Modality> orderables = radiologyConfig.getOrderables(radiologyConfig.getModalityConceptSets());
-		List<TestOrder> orders = getRadiologyOrders(orderables.keySet(), fromDate, toDate);
+		List<TestOrder> orders;
+		if (dateType == null || dateType == RadiologyQueueDateType.REQUESTED) {
+			orders = getRadiologyOrders(orderables.keySet(), fromDate, toDate);
+		}
+		else {
+			Concept result = dateType == RadiologyQueueDateType.IMAGES_RECEIVED ?
+					radiologyConfig.getRadiologyStudyConstruct() : radiologyConfig.getRadiologyReportConstruct();
+			orders = getRadiologyOrdersWithResult(orderables.keySet(), result, fromDate, toDate);
+		}
 		Map<Integer, OrderPayment> payments = paymentLookup.getPayments(orders);
 
 		// Group tests into studies: tests sent together share an accession number within their encounter
@@ -92,13 +111,21 @@ public class RadiologyQueueService {
 		for (List<TestOrder> study : studies.values()) {
 			rows.add(toRow(study, orderables, payments));
 		}
+		if (dateType != null && dateType != RadiologyQueueDateType.REQUESTED) {
+			rows = selectByDate(rows, dateType, fromDate, toDate);
+		}
 		setCreatinine(rows, getLatestCreatinine(rows));
 		setSentTimes(rows);
 		return rows;
 	}
 
+	private org.hibernate.Session session() {
+		return dbSessionFactory.getHibernateSessionFactory().getCurrentSession();
+	}
+
 	/**
-	 * Records when each study was sent to PACS: its first new order message that PACS accepted or did not answer.  Studies
+	 * Records when each study was sent to PACS.  The PACS message log is not mapped with Hibernate, so it is read with
+	 * SQL: its first new order message that PACS accepted or did not answer.  Studies
 	 * sent before messages were logged have no time.
 	 */
 	private void setSentTimes(List<RadiologyQueueRow> rows) {
@@ -131,23 +158,89 @@ public class RadiologyQueueService {
 		if (orderables.isEmpty()) {
 			return ret;
 		}
-		List<Integer> conceptIds = new ArrayList<Integer>();
-		for (Concept concept : orderables) {
-			conceptIds.add(concept.getConceptId());
+		return session().createQuery("from TestOrder o where o.voided = false and o.action <> :discontinue " +
+						"and o.concept in (:orderables) and o.dateCreated between :fromDate and :toDate " +
+						"order by o.dateCreated, o.orderId", TestOrder.class)
+				.setParameter("discontinue", Order.Action.DISCONTINUE)
+				.setParameterList("orderables", orderables)
+				.setParameter("fromDate", fromDate)
+				.setParameter("toDate", toDate)
+				.list();
+	}
+
+	/**
+	 * @return the radiology orders with a result of the given kind (the study, meaning its images were received, or a
+	 * report) recorded between the given dates, with the other tests of their studies, oldest request first.  A result
+	 * is dated by its encounter, as on the queue.
+	 */
+	private List<TestOrder> getRadiologyOrdersWithResult(Set<Concept> orderables, Concept result, Date fromDate, Date toDate) {
+		List<TestOrder> ret = new ArrayList<TestOrder>();
+		if (orderables.isEmpty() || result == null) {
+			return ret;
 		}
-		NativeQuery<?> query = dbSessionFactory.getHibernateSessionFactory().getCurrentSession().createSQLQuery(
-				"select o.order_id from orders o where o.voided = 0 and o.order_action <> 'DISCONTINUE' " +
-						"and o.concept_id in (:conceptIds) and o.date_created between :fromDate and :toDate " +
-						"order by o.date_created, o.order_id");
-		query.setParameterList("conceptIds", conceptIds);
-		query.setParameter("fromDate", fromDate);
-		query.setParameter("toDate", toDate);
-		for (Object orderId : query.list()) {
-			Order order = orderService.getOrder(((Number) orderId).intValue());
+		List<Object[]> results = session().createQuery("select distinct o.orderId, o.encounter.encounterId, o.accessionNumber " +
+						"from Obs ob join ob.order o left join ob.encounter e " +
+						"where ob.voided = false and ob.concept = :result " +
+						"and o.voided = false and o.action <> :discontinue and o.concept in (:orderables) " +
+						"and coalesce(e.encounterDatetime, ob.obsDatetime) between :fromDate and :toDate", Object[].class)
+				.setParameter("result", result)
+				.setParameter("discontinue", Order.Action.DISCONTINUE)
+				.setParameterList("orderables", orderables)
+				.setParameter("fromDate", fromDate)
+				.setParameter("toDate", toDate)
+				.list();
+		Set<Integer> orderIds = new HashSet<Integer>();
+		Set<String> studyKeys = new HashSet<String>();
+		Set<Integer> encounterIds = new HashSet<Integer>();
+		for (Object[] values : results) {
+			orderIds.add((Integer) values[0]);
+			if (values[1] != null && StringUtils.isNotBlank((String) values[2])) {
+				encounterIds.add((Integer) values[1]);
+				studyKeys.add(values[1] + ":" + values[2]);
+			}
+		}
+
+		// The other tests of the same studies, so that each study's row is complete
+		if (!encounterIds.isEmpty()) {
+			List<Object[]> studyTests = session().createQuery("select o.orderId, o.encounter.encounterId, o.accessionNumber " +
+							"from Order o where o.voided = false and o.action <> :discontinue and o.concept in (:orderables) " +
+							"and o.encounter.encounterId in (:encounterIds) and o.accessionNumber is not null", Object[].class)
+					.setParameter("discontinue", Order.Action.DISCONTINUE)
+					.setParameterList("orderables", orderables)
+					.setParameterList("encounterIds", encounterIds)
+					.list();
+			for (Object[] values : studyTests) {
+				if (studyKeys.contains(values[1] + ":" + values[2])) {
+					orderIds.add((Integer) values[0]);
+				}
+			}
+		}
+
+		for (Integer orderId : orderIds) {
+			Order order = orderService.getOrder(orderId);
 			if (order instanceof TestOrder) {
 				ret.add((TestOrder) order);
 			}
 		}
+		ret.sort(Comparator.comparing(Order::getDateCreated, Comparator.nullsLast(Comparator.naturalOrder()))
+				.thenComparing(Order::getOrderId));
+		return ret;
+	}
+
+	/**
+	 * @return the rows whose time of the given type is between the given dates, oldest first.  A study's rows show the
+	 * earliest result of its tests, so a study is only listed on the day it was first imaged or reported.
+	 */
+	static List<RadiologyQueueRow> selectByDate(List<RadiologyQueueRow> rows, RadiologyQueueDateType dateType,
+												Date fromDate, Date toDate) {
+		List<RadiologyQueueRow> ret = new ArrayList<RadiologyQueueRow>();
+		for (RadiologyQueueRow row : rows) {
+			Date date = dateType.getDate(row);
+			if (date != null && !date.before(fromDate) && !date.after(toDate)) {
+				ret.add(row);
+			}
+		}
+		ret.sort(Comparator.comparing(dateType::getDate));
 		return ret;
 	}
 
@@ -342,17 +435,16 @@ public class RadiologyQueueService {
 		if (creatinine == null) {
 			return ret;
 		}
-		NativeQuery<?> query = dbSessionFactory.getHibernateSessionFactory().getCurrentSession().createSQLQuery(
-				"select o.person_id, o.value_numeric, o.value_text, o.obs_datetime from obs o " +
-						"where o.concept_id = :conceptId and o.voided = 0 and o.person_id in (:patientIds) " +
-						"and (o.value_numeric is not null or o.value_text is not null) " +
-						"order by o.person_id, o.obs_datetime desc, o.obs_id desc");
-		query.setParameter("conceptId", creatinine.getConceptId());
-		query.setParameterList("patientIds", patientIds);
+		List<Object[]> results = session().createQuery("select ob.person.personId, ob.valueNumeric, ob.valueText, ob.obsDatetime " +
+						"from Obs ob where ob.concept = :creatinine and ob.voided = false and ob.person.personId in (:patientIds) " +
+						"and (ob.valueNumeric is not null or ob.valueText is not null) " +
+						"order by ob.person.personId, ob.obsDatetime desc, ob.obsId desc", Object[].class)
+				.setParameter("creatinine", creatinine)
+				.setParameterList("patientIds", patientIds)
+				.list();
 		ConceptNumeric numeric = Context.getConceptService().getConceptNumeric(creatinine.getConceptId());
-		for (Object result : query.list()) {
-			Object[] values = (Object[]) result;
-			Integer patientId = ((Number) values[0]).intValue();
+		for (Object[] values : results) {
+			Integer patientId = (Integer) values[0];
 			if (!ret.containsKey(patientId)) {
 				ret.put(patientId, toCreatinine(values[1] == null ? null : ((Number) values[1]).doubleValue(),
 						(String) values[2], (Date) values[3], numeric));
