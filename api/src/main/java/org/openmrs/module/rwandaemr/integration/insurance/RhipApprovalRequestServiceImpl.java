@@ -29,11 +29,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * MMI keeps one approval per reception, and a later request for the same reception changes it. So every MMI request
- * carries all the procedures the reception's approval holds: asking for a new procedure adds it to them. Asking again
- * for one already there adds to its quantity when the request comes from a form or an order (more of the procedure was
- * done), and replaces its quantity when it is changed on the approvals page. When MMI refuses a line nothing is saved
- * on its side, so the lines already held are left as they are.
+ * Each request to MMI is its own approval, and an open reception can have as many as needed: a request carries only
+ * the procedures asked for now. MMI refuses a procedure that is already on the reception waiting for its decision,
+ * so such a procedure is not sent again and the clinician is told it is already waiting.
  */
 public class RhipApprovalRequestServiceImpl extends BaseOpenmrsService implements RhipApprovalRequestService {
 
@@ -83,30 +81,41 @@ public class RhipApprovalRequestServiceImpl extends BaseOpenmrsService implement
 			return Result.failure("No procedure to request approval for.");
 		}
 		RhipApprovalRequestLogEntry first = requested.get(0);
+		List<RhipApprovalRequestLogEntry> waiting = first.isMmi()
+				? waitingForDecision(self().getActiveByVisitReference(first.getVisitReferenceNumber()))
+				: Collections.<RhipApprovalRequestLogEntry>emptyList();
 		List<Planned> plan = new ArrayList<Planned>();
-		if (first.isMmi()) {
-			for (RhipApprovalRequestLogEntry held : self().getActiveByVisitReference(first.getVisitReferenceNumber())) {
-				plan.add(new Planned(held, held.getRequestedQuantity(), Kind.HELD));
-			}
-		}
+		Set<String> alreadyWaiting = new LinkedHashSet<String>();
 		for (RhipApprovalRequestLogEntry line : requested) {
 			BigDecimal quantity = wholeQuantity(line.getRequestedQuantity());
 			line.setRequestedQuantity(quantity);
-			Planned same = first.isMmi() ? findByCode(plan, line.getProductCode()) : null;
+			if (findByCode(waiting, line.getProductCode()) != null) {
+				alreadyWaiting.add(line.getProductCode().trim());
+				continue;
+			}
+			Planned same = findPlannedByCode(plan, line.getProductCode());
 			if (same == null) {
 				plan.add(new Planned(line, quantity, Kind.NEW));
 			}
-			else if (same.kind == Kind.NEW) {
+			else {
 				// The same procedure twice in one request: ask for the larger quantity
 				same.quantity = same.quantity.max(quantity);
 			}
-			else {
-				// Asking again for a procedure already on the approval adds to its quantity, or replaces it
-				same.quantity = additional ? same.quantity.add(quantity) : quantity;
-				same.kind = Kind.EDIT;
-			}
 		}
-		return send(first, plan);
+		String waitingMessage = alreadyWaiting.isEmpty() ? null
+				: StringUtils.join(alreadyWaiting, ", ") + (alreadyWaiting.size() == 1 ? " is" : " are")
+				+ " already requested for this reception and waiting for MMI's decision, so "
+				+ (alreadyWaiting.size() == 1 ? "it was" : "they were") + " not requested again.";
+		if (plan.isEmpty()) {
+			return Result.failure(waitingMessage);
+		}
+		Result result = send(first, plan);
+		if (waitingMessage == null) {
+			return result;
+		}
+		String message = StringUtils.isBlank(result.getMessage()) ? waitingMessage
+				: result.getMessage() + " " + waitingMessage;
+		return result.isSuccess() ? Result.success(result.getApprovalCode(), message, false) : Result.failure(message);
 	}
 
 	@Override
@@ -115,49 +124,57 @@ public class RhipApprovalRequestServiceImpl extends BaseOpenmrsService implement
 		if (entry == null) {
 			return Result.failure("Approval request was not found.");
 		}
+		if (!isFailed(entry)) {
+			return Result.failure("Only failed approval requests can be sent again.");
+		}
+		if (entry.isMmi()) {
+			if (StringUtils.isBlank(entry.getVisitReferenceNumber())) {
+				entry.setVisitReferenceNumber(visitReferenceOf(entry));
+			}
+			if (StringUtils.isBlank(entry.getVisitReferenceNumber())) {
+				return Result.failure("This approval request has no MMI reception number.");
+			}
+			RhipApprovalRequestLogEntry same = findByCode(
+					waitingForDecision(self().getActiveByVisitReference(entry.getVisitReferenceNumber())),
+					entry.getProductCode());
+			if (same != null && !same.equals(entry)) {
+				return Result.failure(entry.getProductCode()
+						+ " is already requested for this reception and waiting for MMI's decision.");
+			}
+		}
 		List<Planned> plan = new ArrayList<Planned>();
-		if (!entry.isMmi()) {
-			if (!isFailed(entry)) {
-				return Result.failure("Only failed approval requests can be sent again.");
-			}
-			plan.add(new Planned(entry, entry.getRequestedQuantity(), Kind.RETRY));
-			return send(entry, plan);
-		}
-		if (StringUtils.isBlank(entry.getVisitReferenceNumber())) {
-			entry.setVisitReferenceNumber(visitReferenceOf(entry));
-		}
-		if (StringUtils.isBlank(entry.getVisitReferenceNumber())) {
-			return Result.failure("This approval request has no MMI reception number.");
-		}
-		for (RhipApprovalRequestLogEntry held : self().getActiveByVisitReference(entry.getVisitReferenceNumber())) {
-			Kind kind = held.getId() != null && held.getId().equals(entry.getId()) ? Kind.RETRY : Kind.HELD;
-			plan.add(new Planned(held, held.getRequestedQuantity(), kind));
-		}
-		if (findById(plan, entry.getId()) == null) {
-			if (findByCode(plan, entry.getProductCode()) != null) {
-				return Result.failure(entry.getProductCode() + " is already on this reception's MMI approval.");
-			}
-			plan.add(new Planned(entry, entry.getRequestedQuantity(), Kind.RETRY));
-		}
+		plan.add(new Planned(entry, entry.getRequestedQuantity(), Kind.RETRY));
 		return send(entry, plan);
+	}
+
+	/**
+	 * @return the lines MMI has not decided on yet (failed and rejected lines are not given)
+	 */
+	private List<RhipApprovalRequestLogEntry> waitingForDecision(List<RhipApprovalRequestLogEntry> active) {
+		List<RhipApprovalRequestLogEntry> ret = new ArrayList<RhipApprovalRequestLogEntry>();
+		if (active != null) {
+			for (RhipApprovalRequestLogEntry line : active) {
+				if (line != null && !isFailed(line) && !RhipApprovalDecision.isDecided(line.getApprovalStatus())) {
+					ret.add(line);
+				}
+			}
+		}
+		return ret;
 	}
 
 	/**
 	 * Calls RHIP, then records its answer on the lines in one transaction.
 	 *
 	 * @param context the line giving the insurance, reception, practitioner and note of the request
-	 * @param plan every line to send. New lines are saved whatever RHIP answers (as failed when it refuses), a retried
-	 * line is updated, and lines MMI already holds are only changed when RHIP accepts the request, since nothing is
-	 * saved on MMI's side when it refuses one.
+	 * @param plan every line to send. New lines are saved whatever RHIP answers (as failed when it refuses), and a
+	 * retried line is updated.
 	 */
 	private Result send(RhipApprovalRequestLogEntry context, List<Planned> plan) {
 		List<ApprovalLine> approvalLines = new ArrayList<ApprovalLine>();
 		Set<String> diagnosisIds = new LinkedHashSet<String>();
-		boolean edited = false;
 		for (Planned planned : plan) {
 			approvalLines.add(new ApprovalLine(planned.entry.getProductCode(), planned.quantity));
 			diagnosisIds.addAll(splitDiagnosisIds(planned.entry.getDiagnosisIds()));
-			edited = edited || planned.kind == Kind.EDIT;
 		}
 		Map<String, Object> payload = provider.buildApprovalRequestPayload(context.getInsuranceType(),
 				context.getFacilityFosaId(), context.getPatientIdentifier(), context.getVisitReferenceNumber(),
@@ -179,7 +196,7 @@ public class RhipApprovalRequestServiceImpl extends BaseOpenmrsService implement
 			String failure = StringUtils.defaultIfBlank(message, "RHIP approval request failed.");
 			for (Planned planned : plan) {
 				RhipApprovalRequestLogEntry entry = planned.entry;
-				if (planned.kind == Kind.NEW || (planned.kind == Kind.RETRY && isFailed(entry))) {
+				if (planned.kind == Kind.NEW || isFailed(entry)) {
 					entry.setApprovalStatus(RhipApprovalRequestLogEntry.STATUS_FAILED);
 					recordRequest(entry, entry.getRequestedQuantity(), failure, requestPayload, responsePayload,
 							responseCode, now);
@@ -192,10 +209,8 @@ public class RhipApprovalRequestServiceImpl extends BaseOpenmrsService implement
 
 		for (Planned planned : plan) {
 			RhipApprovalRequestLogEntry entry = planned.entry;
-			boolean changed = planned.kind != Kind.HELD || isFailed(entry);
-			entry.setApprovalStatus(changed ? RhipApprovalRequestLogEntry.STATUS_PENDING
-					: StringUtils.defaultIfBlank(RhipApprovalDecision.normalizeStatus(entry.getApprovalStatus()),
-					RhipApprovalRequestLogEntry.STATUS_PENDING));
+			entry.setApprovalStatus(RhipApprovalRequestLogEntry.STATUS_PENDING);
+			// Each request is its own approval: a resent line takes the code of the new request
 			entry.setApprovalCode(StringUtils.defaultIfBlank(approvalCode, entry.getApprovalCode()));
 			entry.setVisitReferenceNumber(StringUtils.defaultIfBlank(entry.getVisitReferenceNumber(),
 					context.getVisitReferenceNumber()));
@@ -203,7 +218,7 @@ public class RhipApprovalRequestServiceImpl extends BaseOpenmrsService implement
 			toSave.add(entry);
 		}
 		self().saveApprovalRequests(toSave);
-		return Result.success(approvalCode, message, edited);
+		return Result.success(approvalCode, message, false);
 	}
 
 	/**
@@ -281,13 +296,9 @@ public class RhipApprovalRequestServiceImpl extends BaseOpenmrsService implement
 	}
 
 	private enum Kind {
-		/** A procedure not yet on the approval */
+		/** A procedure requested now */
 		NEW,
-		/** A procedure on the approval whose quantity changes */
-		EDIT,
-		/** A procedure on the approval, sent again unchanged so MMI keeps it */
-		HELD,
-		/** A line sent again from the approvals page */
+		/** A failed line sent again from the approvals page */
 		RETRY
 	}
 
@@ -297,7 +308,7 @@ public class RhipApprovalRequestServiceImpl extends BaseOpenmrsService implement
 
 		private BigDecimal quantity;
 
-		private Kind kind;
+		private final Kind kind;
 
 		private Planned(RhipApprovalRequestLogEntry entry, BigDecimal quantity, Kind kind) {
 			this.entry = entry;
@@ -344,23 +355,26 @@ public class RhipApprovalRequestServiceImpl extends BaseOpenmrsService implement
 		return ret;
 	}
 
-	private Planned findByCode(List<Planned> plan, String code) {
+	private Planned findPlannedByCode(List<Planned> plan, String code) {
 		for (Planned planned : plan) {
-			String lineCode = planned.entry.getProductCode();
-			if (lineCode != null && code != null && lineCode.trim().equalsIgnoreCase(code.trim())) {
+			if (sameCode(planned.entry.getProductCode(), code)) {
 				return planned;
 			}
 		}
 		return null;
 	}
 
-	private Planned findById(List<Planned> plan, Integer id) {
-		for (Planned planned : plan) {
-			if (planned.entry.getId() != null && planned.entry.getId().equals(id)) {
-				return planned;
+	private RhipApprovalRequestLogEntry findByCode(List<RhipApprovalRequestLogEntry> lines, String code) {
+		for (RhipApprovalRequestLogEntry line : lines) {
+			if (sameCode(line.getProductCode(), code)) {
+				return line;
 			}
 		}
 		return null;
+	}
+
+	private static boolean sameCode(String a, String b) {
+		return a != null && b != null && a.trim().equalsIgnoreCase(b.trim());
 	}
 
 	private boolean isSuccess(JsonNode root, IntegrationResponse response) {

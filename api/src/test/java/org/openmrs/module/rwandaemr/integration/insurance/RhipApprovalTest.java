@@ -112,18 +112,19 @@ public class RhipApprovalTest {
 	// Requests
 
 	@Test
-	public void submit_shouldSendTheReceptionsOtherProceduresWithTheNewOne() throws Exception {
-		RhipApprovalRequestLogEntry held = mmiLine(10, "RHIC-OPTH-072", "1", "PENDING");
-		held.setApprovalCode("APR-1");
-		holds(held);
+	public void submit_shouldSendOnlyTheNewProcedureAsItsOwnApproval() throws Exception {
+		RhipApprovalRequestLogEntry waiting = mmiLine(10, "RHIC-OPTH-072", "1", "PENDING");
+		waiting.setApprovalCode("APR-1");
+		holds(waiting);
 		when(provider.requestApproval(any())).thenReturn(answer(200,
 				"{\"success\":true,\"message\":\"Approval request submitted successfully\","
-						+ "\"data\":{\"approvalCode\":\"APR-1\",\"status\":\"edited\"}}"));
+						+ "\"data\":{\"approvalCode\":\"APR-2\",\"status\":\"created\"}}"));
 
 		RhipApprovalRequestLogEntry line = mmiLine(null, "RHIC-ANES-001", "1.4", null);
 		RhipApprovalRequestService.Result result = requestService.submit(line);
 
 		assertThat(result.isSuccess(), equalTo(true));
+		assertThat(result.getApprovalCode(), equalTo("APR-2"));
 		Map<String, Object> payload = sentPayload();
 		assertThat(payload.get("insuranceType"), equalTo("mmi"));
 		assertThat(payload.get("visitReferenceNumber"), equalTo("REC-1"));
@@ -132,66 +133,61 @@ public class RhipApprovalTest {
 		assertThat(payload, not(hasKey("receptionNumber")));
 		assertThat(payload, not(hasKey("licenseNumber")));
 		assertThat(MAPPER.writeValueAsString(payload.get("procedures")),
-				equalTo("[{\"code\":\"RHIC-OPTH-072\",\"quantity\":1},{\"code\":\"RHIC-ANES-001\",\"quantity\":1}]"));
+				equalTo("[{\"code\":\"RHIC-ANES-001\",\"quantity\":1}]"));
 		assertThat(line.getApprovalStatus(), equalTo("PENDING"));
-		assertThat(line.getApprovalCode(), equalTo("APR-1"));
+		assertThat(line.getApprovalCode(), equalTo("APR-2"));
 		assertThat(line.getDateRequested(), notNullValue());
 		verify(dao).saveApprovalRequest(line);
-		verify(dao).saveApprovalRequest(held);
-		assertThat(held.getApprovalStatus(), equalTo("PENDING"));
-		assertThat(held.getRequestedQuantity(), equalTo(BigDecimal.ONE));
+		verify(dao, never()).saveApprovalRequest(waiting);
+		assertThat(waiting.getApprovalCode(), equalTo("APR-1"));
 	}
 
 	@Test
-	public void submitAll_shouldSendAFormsProceduresInOneRequestAndAddToAProcedureAlreadyOnTheApproval() throws Exception {
-		RhipApprovalRequestLogEntry held = mmiLine(10, "RHIC-OPTH-072", "1", "APPROVED");
-		holds(held);
+	public void submitAll_shouldNotRequestAgainAProcedureWaitingForMmisDecision() throws Exception {
+		RhipApprovalRequestLogEntry waiting = mmiLine(10, "RHIC-PLAS-001", "1", "created");
+		RhipApprovalRequestLogEntry approved = mmiLine(11, "RHIC-OPTH-072", "1", "APPROVED");
+		holds(waiting, approved);
 		when(provider.requestApproval(any())).thenReturn(answer(200,
-				"{\"success\":true,\"data\":{\"approvalCode\":\"APR-1\",\"status\":\"edited\"}}"));
+				"{\"success\":true,\"data\":{\"approvalCode\":\"APR-3\",\"status\":\"created\"}}"));
 		RhipApprovalRequestLogEntry mri = mmiLine(null, "RHIC-MRSC-001", "1", null);
+		RhipApprovalRequestLogEntry plasAgain = mmiLine(null, "rhic-plas-001", "2", null);
 		RhipApprovalRequestLogEntry eyeAgain = mmiLine(null, "RHIC-OPTH-072", "2", null);
-		RhipApprovalRequestLogEntry physio = mmiLine(null, "RHIC-PHYS-005", "3", null);
+		RhipApprovalRequestLogEntry mriTwice = mmiLine(null, "RHIC-MRSC-001", "3", null);
 
-		RhipApprovalRequestService.Result result = requestService.submitAll(Arrays.asList(mri, eyeAgain, physio), true);
+		RhipApprovalRequestService.Result result = requestService.submitAll(
+				Arrays.asList(mri, plasAgain, eyeAgain, mriTwice), true);
 
 		assertThat(result.isSuccess(), equalTo(true));
-		assertThat(MAPPER.writeValueAsString(sentPayload().get("procedures")), equalTo(
-				"[{\"code\":\"RHIC-OPTH-072\",\"quantity\":3},{\"code\":\"RHIC-MRSC-001\",\"quantity\":1},"
-						+ "{\"code\":\"RHIC-PHYS-005\",\"quantity\":3}]"));
+		assertThat(result.getMessage(), containsString("rhic-plas-001 is already requested for this reception and "
+				+ "waiting for MMI's decision"));
+		assertThat("An approved procedure can be requested again; a procedure twice takes the larger quantity",
+				MAPPER.writeValueAsString(sentPayload().get("procedures")),
+				equalTo("[{\"code\":\"RHIC-MRSC-001\",\"quantity\":3},{\"code\":\"RHIC-OPTH-072\",\"quantity\":2}]"));
 		verify(dao).saveApprovalRequest(mri);
-		verify(dao).saveApprovalRequest(physio);
-		verify(dao, never()).saveApprovalRequest(eyeAgain);
-		verify(dao).saveApprovalRequest(held);
-		assertThat(held.getApprovalStatus(), equalTo("PENDING"));
-		assertThat(held.getApprovalCode(), equalTo("APR-1"));
-		assertThat(held.getRequestedQuantity(), equalTo(new BigDecimal("3")));
+		verify(dao).saveApprovalRequest(eyeAgain);
+		verify(dao, never()).saveApprovalRequest(plasAgain);
+		verify(dao, never()).saveApprovalRequest(mriTwice);
+		verify(dao, never()).saveApprovalRequest(waiting);
+		verify(dao, never()).saveApprovalRequest(approved);
+		assertThat(approved.getApprovalStatus(), equalTo("APPROVED"));
 	}
 
 	@Test
-	public void submit_shouldReplaceTheQuantityOfAProcedureAlreadyOnTheApproval() throws Exception {
-		RhipApprovalRequestLogEntry held = mmiLine(10, "RHIC-OPTH-072", "1", "APPROVED");
-		held.setApprovalCode("APR-1");
-		holds(held);
-		when(provider.requestApproval(any())).thenReturn(answer(200,
-				"{\"success\":true,\"data\":{\"approvalCode\":\"APR-1\",\"status\":\"edited\"}}"));
-		RhipApprovalRequestLogEntry again = mmiLine(null, "RHIC-OPTH-072", "2", null);
+	public void submit_shouldNotCallMmiWhenTheOnlyProcedureIsAlreadyWaiting() throws Exception {
+		holds(mmiLine(10, "RHIC-PLAS-001", "1", "PENDING"));
 
-		RhipApprovalRequestService.Result result = requestService.submit(again);
+		RhipApprovalRequestService.Result result = requestService.submit(mmiLine(null, "RHIC-PLAS-001", "1", null));
 
-		assertThat(result.isSuccess(), equalTo(true));
-		assertThat(result.isEdited(), equalTo(true));
-		assertThat(MAPPER.writeValueAsString(sentPayload().get("procedures")),
-				equalTo("[{\"code\":\"RHIC-OPTH-072\",\"quantity\":2}]"));
-		verify(dao, never()).saveApprovalRequest(again);
-		verify(dao).saveApprovalRequest(held);
-		assertThat(held.getApprovalStatus(), equalTo("PENDING"));
-		assertThat(held.getRequestedQuantity(), equalTo(new BigDecimal("2")));
+		assertThat(result.isSuccess(), equalTo(false));
+		assertThat(result.getMessage(), containsString("RHIC-PLAS-001 is already requested for this reception"));
+		verify(provider, never()).requestApproval(any());
+		verify(dao, never()).saveApprovalRequest(any());
 	}
 
 	@Test
-	public void submit_shouldKeepTheHeldLinesWhenMmiRefusesTheRequest() throws Exception {
-		RhipApprovalRequestLogEntry held = mmiLine(10, "RHIC-OPTH-072", "1", "PENDING");
-		holds(held);
+	public void submit_shouldSaveTheNewLineAsFailedWhenMmiRefusesTheRequest() throws Exception {
+		RhipApprovalRequestLogEntry waiting = mmiLine(10, "RHIC-OPTH-072", "1", "PENDING");
+		holds(waiting);
 		when(provider.requestApproval(any())).thenReturn(answer(400,
 				"{\"success\":false,\"message\":\"Some procedures could not be requested; see details.\","
 						+ "\"errors\":[{\"productCode\":\"RHIC-ANES-001\",\"reason\":\"Unknown procedure\"}],\"data\":null}"));
@@ -203,43 +199,56 @@ public class RhipApprovalTest {
 		assertThat(result.getMessage(), containsString("RHIC-ANES-001: Unknown procedure"));
 		assertThat(line.getApprovalStatus(), equalTo("FAILED"));
 		verify(dao).saveApprovalRequest(line);
-		verify(dao, never()).saveApprovalRequest(held);
-		assertThat(held.getApprovalStatus(), equalTo("PENDING"));
+		verify(dao, never()).saveApprovalRequest(waiting);
+		assertThat(waiting.getApprovalStatus(), equalTo("PENDING"));
 	}
 
 	@Test
-	public void resend_shouldNotMarkALineMmiHoldsAsFailedWhenTheResendIsRefused() throws Exception {
-		RhipApprovalRequestLogEntry held = mmiLine(10, "RHIC-OPTH-072", "1", "PENDING");
-		when(dao.getApprovalRequest(10)).thenReturn(held);
-		holds(held);
-		when(provider.requestApproval(any())).thenReturn(answer(503, null));
+	public void resend_shouldOnlySendAFailedLine() throws Exception {
+		RhipApprovalRequestLogEntry waiting = mmiLine(10, "RHIC-OPTH-072", "1", "PENDING");
+		when(dao.getApprovalRequest(10)).thenReturn(waiting);
 
 		RhipApprovalRequestService.Result result = requestService.resend(10);
 
 		assertThat(result.isSuccess(), equalTo(false));
+		verify(provider, never()).requestApproval(any());
 		verify(dao, never()).saveApprovalRequest(any());
-		assertThat(held.getApprovalStatus(), equalTo("PENDING"));
+		assertThat(waiting.getApprovalStatus(), equalTo("PENDING"));
 	}
 
 	@Test
-	public void resend_shouldSendAFailedLineWithTheReceptionsOtherProcedures() throws Exception {
-		RhipApprovalRequestLogEntry held = mmiLine(10, "RHIC-OPTH-072", "1", "APPROVED");
+	public void resend_shouldSendAFailedLineAloneAsANewApproval() throws Exception {
+		RhipApprovalRequestLogEntry approved = mmiLine(10, "RHIC-OPTH-072", "1", "APPROVED");
+		approved.setApprovalCode("APR-1");
 		RhipApprovalRequestLogEntry failed = mmiLine(11, "RHIC-ANES-001", "1", "FAILED");
 		when(dao.getApprovalRequest(11)).thenReturn(failed);
-		holds(held);
+		holds(approved);
 		when(provider.requestApproval(any())).thenReturn(answer(200,
-				"{\"success\":true,\"data\":{\"approvalCode\":\"APR-1\",\"status\":\"edited\"}}"));
+				"{\"success\":true,\"data\":{\"approvalCode\":\"APR-4\",\"status\":\"created\"}}"));
 
 		assertThat(requestService.resend(11).isSuccess(), equalTo(true));
 
 		assertThat(MAPPER.writeValueAsString(sentPayload().get("procedures")),
-				equalTo("[{\"code\":\"RHIC-OPTH-072\",\"quantity\":1},{\"code\":\"RHIC-ANES-001\",\"quantity\":1}]"));
+				equalTo("[{\"code\":\"RHIC-ANES-001\",\"quantity\":1}]"));
 		assertThat(failed.getApprovalStatus(), equalTo("PENDING"));
-		assertThat(failed.getApprovalCode(), equalTo("APR-1"));
-		assertThat(held.getApprovalStatus(), equalTo("APPROVED"));
-		assertThat(held.getApprovalCode(), equalTo("APR-1"));
+		assertThat(failed.getApprovalCode(), equalTo("APR-4"));
+		assertThat(approved.getApprovalCode(), equalTo("APR-1"));
 		verify(dao).saveApprovalRequest(failed);
-		verify(dao).saveApprovalRequest(held);
+		verify(dao, never()).saveApprovalRequest(approved);
+	}
+
+	@Test
+	public void resend_shouldRefuseWhenTheProcedureIsAlreadyWaitingOnAnotherLine() throws Exception {
+		RhipApprovalRequestLogEntry waiting = mmiLine(10, "RHIC-ANES-001", "1", "PENDING");
+		RhipApprovalRequestLogEntry failed = mmiLine(11, "RHIC-ANES-001", "1", "FAILED");
+		when(dao.getApprovalRequest(11)).thenReturn(failed);
+		holds(waiting);
+
+		RhipApprovalRequestService.Result result = requestService.resend(11);
+
+		assertThat(result.isSuccess(), equalTo(false));
+		assertThat(result.getMessage(), containsString("waiting for MMI's decision"));
+		verify(provider, never()).requestApproval(any());
 	}
 
 	@Test

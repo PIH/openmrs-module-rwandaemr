@@ -37,8 +37,10 @@ public interface RhipApprovalRequestService extends OpenmrsService {
 	 * Requests approval for several procedures of one patient in one request, e.g. those ticked on a clinical form.
 	 * All the lines share the insurance, reception, practitioner and note of the first one.
 	 *
-	 * @param additional true when the procedures were done again (form saves and orders): the quantity of a procedure
-	 * already on the reception's approval is added to; false to replace it
+	 * For MMI, a procedure already waiting for MMI's decision on the reception is not sent again: the result says so.
+	 *
+	 * @param additional true when the request comes from a form or an order; kept for callers, it no longer changes
+	 * what is sent since each MMI request is its own approval
 	 */
 	@Authorized(RhipApprovalPrivileges.REQUEST)
 	Result submitAll(List<RhipApprovalRequestLogEntry> requested, boolean additional);

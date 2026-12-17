@@ -1105,8 +1105,8 @@
                             </div>
                             <% if (mmiPolicy) { %>
                                 <div class="rhip-muted" style="margin-top: 10px;">
-                                    MMI keeps one approval per reception. This procedure is sent together with the other procedures
-                                    already requested for this reception; requesting one that is already there changes its quantity.
+                                    Each request is a separate MMI approval for this reception. A procedure already waiting for
+                                    MMI's decision on this reception cannot be requested again until MMI decides.
                                 </div>
                             <% } %>
                             <div style="margin-top: 14px;">
@@ -1188,7 +1188,7 @@
                                     </form>
                                 <% } %>
                                 <% if (canRequestApproval && view.resendable) { %>
-                                    <% def resendTitle = "FAILED".equalsIgnoreCase(requestStatus) ? "Send again" : "Send this reception's MMI approval again" %>
+                                    <% def resendTitle = "Send again" %>
                                     <form method="post" action="${ ui.pageLink("rwandaemr", "admin/rhipApprovals") }" onsubmit="return submitRhipApprovalRetry(this);">
                                         <input type="hidden" name="action" value="retryApproval"/>
                                         <input type="hidden" name="approvalRequestId" value="${ ui.escapeAttribute(request.id?.toString() ?: "") }"/>

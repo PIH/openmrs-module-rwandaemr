@@ -220,7 +220,7 @@ public class RhipApprovalsPageController {
 
 		RhipApprovalRequestService.Result result = approvalRequestService.submit(entry);
 		if (result.isSuccess()) {
-			String what = result.isEdited() ? "RHIP approval request updated" : "RHIP approval request submitted";
+			String what = "RHIP approval request submitted";
 			sessionContext.getSession().setAttribute(UiCommonsConstants.SESSION_ATTRIBUTE_TOAST_MESSAGE,
 					what + (StringUtils.isBlank(result.getApprovalCode()) ? "." : ". Code: " + result.getApprovalCode()));
 		} else {
@@ -851,12 +851,10 @@ public class RhipApprovalsPageController {
 		}
 
 		/**
-		 * A failed request can be sent again; for MMI, a pending line can also send the reception's whole approval again
+		 * Only a failed request can be sent again: MMI refuses a procedure already waiting for its decision
 		 */
 		public boolean isResendable() {
-			String status = getStatusClass();
-			return RhipApprovalRequestLogEntry.STATUS_FAILED.equals(status)
-					|| (isMmi() && RhipApprovalRequestLogEntry.STATUS_PENDING.equals(status));
+			return RhipApprovalRequestLogEntry.STATUS_FAILED.equals(getStatusClass());
 		}
 
 		/**
