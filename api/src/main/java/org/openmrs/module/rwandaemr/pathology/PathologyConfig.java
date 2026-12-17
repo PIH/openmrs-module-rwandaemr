@@ -7,6 +7,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import org.apache.commons.lang.StringUtils;
 import org.openmrs.Concept;
+import org.openmrs.ConceptName;
+import org.openmrs.Order;
 import org.openmrs.OrderType;
 import org.openmrs.api.AdministrationService;
 import org.openmrs.api.ConceptService;
@@ -15,10 +17,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -26,6 +30,9 @@ import java.util.Set;
  * Configuration of the pathology lab.  What is specific to a site (the order type, the request and report forms, and
  * the questions read from them) is set in the distribution with Initializer's jsonkeyvalues, under the keys of this
  * class; the rest with global properties.  Nothing site-specific is in the code.
+ * <p>
+ * Cytology requests are set up like pathology requests, under the same keys starting with cytology instead of pathology,
+ * such as cytology.reportForm.uuid.  They use the pathology order type.
  */
 @Component
 public class PathologyConfig {
@@ -71,6 +78,12 @@ public class PathologyConfig {
 	public static final String GP_ORDERABLES = "rwandaemr.pathology.orderables";
 
 	/**
+	 * The concept set of the cytology tests (cytopathology and peripheral blood films), given by uuid, mapping or id.  They
+	 * are ordered with the pathology order type, and a request with one of them is a cytology request.
+	 */
+	public static final String GP_CYTOLOGY_ORDERABLES = "rwandaemr.cytology.orderables";
+
+	/**
 	 * The phone number of the lab, printed on the pathology report
 	 */
 	public static final String GP_LAB_PHONE_NUMBER = "rwandaemr.pathology.labPhoneNumber";
@@ -85,6 +98,12 @@ public class PathologyConfig {
 	 * name is added on a second line.  {patientName} is replaced.  No SMS is sent when it is empty.
 	 */
 	public static final String GP_RESULT_SMS_TEMPLATE = "rwandaemr.pathology.resultSmsTemplate";
+
+	/**
+	 * jsonkeyvalues: the lab test of the fluid cell count and differential, ordered with the cytology request and done by
+	 * the routine lab, whose results are shown in their own section of the cytology report
+	 */
+	public static final String KEY_CYTOLOGY_CELL_COUNT_TEST = "cytology.report.cellCountTest.concept";
 
 	public static final String PRIVILEGE_PATIENT_ORDERS = "Task: rwandaemr.pathologyorders";
 	public static final String PRIVILEGE_VIEW_QUEUE = "Task: rwandaemr.pathologyQueue";
@@ -112,15 +131,44 @@ public class PathologyConfig {
 		return StringUtils.trimToNull(initializerService.getValueFromKey(key));
 	}
 
-	private Concept getConcept(String key) {
-		String ref = getValue(key);
+	/**
+	 * @return the value of the key for the given kind of case: a pathology key, or the same key starting with cytology
+	 */
+	private String getValue(PathologyCaseKind kind, String key) {
+		return getValue(getKey(kind, key));
+	}
+
+	static String getKey(PathologyCaseKind kind, String key) {
+		if (kind == null || kind == PathologyCaseKind.PATHOLOGY || !key.startsWith("pathology.")) {
+			return key;
+		}
+		return kind.getConfigPrefix() + key.substring("pathology".length());
+	}
+
+	/**
+	 * A concept named by the convention of a prefix, such as Cyto_Adequate, is shown by its short name
+	 *
+	 * @return the English short name of the concept if its fully specified name has a prefix, or else null
+	 */
+	public static String getShortNameOfPrefixedConcept(Concept concept) {
+		ConceptName fullySpecifiedName = concept == null ? null : concept.getFullySpecifiedName(Locale.ENGLISH);
+		ConceptName shortName = concept == null ? null : concept.getShortNameInLocale(Locale.ENGLISH);
+		if (fullySpecifiedName == null || shortName == null || StringUtils.isBlank(shortName.getName())) {
+			return null;
+		}
+		return fullySpecifiedName.getName().matches("[A-Za-z]+_.+") ? shortName.getName() : null;
+	}
+
+	private Concept getConcept(PathologyCaseKind kind, String key) {
+		String ref = getValue(kind, key);
 		return ref == null ? null : conceptService.getConceptByReference(ref);
 	}
 
 	/**
 	 * @return the JSON object of the key as an ordered map, or an empty map if it is not set or not valid
 	 */
-	private Map<String, String> getMap(String key) {
+	private Map<String, String> getMap(PathologyCaseKind kind, String key) {
+		key = getKey(kind, key);
 		String json = getValue(key);
 		if (json == null) {
 			return Collections.emptyMap();
@@ -135,18 +183,30 @@ public class PathologyConfig {
 	}
 
 	public String getRequestFormResource() {
-		return getValue(KEY_REQUEST_FORM);
+		return getRequestFormResource(PathologyCaseKind.PATHOLOGY);
+	}
+
+	public String getRequestFormResource(PathologyCaseKind kind) {
+		return getValue(kind, KEY_REQUEST_FORM);
 	}
 
 	/**
 	 * @return the uuid of the pathology report form, opened from the queue, or null if none is configured
 	 */
 	public String getReportFormUuid() {
-		return getValue(KEY_REPORT_FORM);
+		return getReportFormUuid(PathologyCaseKind.PATHOLOGY);
+	}
+
+	public String getReportFormUuid(PathologyCaseKind kind) {
+		return getValue(kind, KEY_REPORT_FORM);
 	}
 
 	public Concept getSurgeryDate() {
-		return getConcept(KEY_SURGERY_DATE);
+		return getSurgeryDate(PathologyCaseKind.PATHOLOGY);
+	}
+
+	public Concept getSurgeryDate(PathologyCaseKind kind) {
+		return getConcept(kind, KEY_SURGERY_DATE);
 	}
 
 	/**
@@ -154,21 +214,33 @@ public class PathologyConfig {
 	 * the form
 	 */
 	public Map<String, String> getClinicalInformationQuestions() {
-		return getMap(KEY_CLINICAL_INFORMATION_QUESTIONS);
+		return getClinicalInformationQuestions(PathologyCaseKind.PATHOLOGY);
+	}
+
+	public Map<String, String> getClinicalInformationQuestions(PathologyCaseKind kind) {
+		return getMap(kind, KEY_CLINICAL_INFORMATION_QUESTIONS);
 	}
 
 	/**
 	 * @return the letter of each specimen of the request form, by the concept uuid of its obs group
 	 */
 	public Map<String, String> getSpecimenGroupLetters() {
-		return getMap(KEY_SPECIMEN_GROUP_LETTERS);
+		return getSpecimenGroupLetters(PathologyCaseKind.PATHOLOGY);
+	}
+
+	public Map<String, String> getSpecimenGroupLetters(PathologyCaseKind kind) {
+		return getMap(kind, KEY_SPECIMEN_GROUP_LETTERS);
 	}
 
 	/**
 	 * @return the questions of the report form printed on the report, by what is printed, as concept uuids
 	 */
 	public Map<String, String> getReportPrintConcepts() {
-		return getMap(KEY_REPORT_PRINT_CONCEPTS);
+		return getReportPrintConcepts(PathologyCaseKind.PATHOLOGY);
+	}
+
+	public Map<String, String> getReportPrintConcepts(PathologyCaseKind kind) {
+		return getMap(kind, KEY_REPORT_PRINT_CONCEPTS);
 	}
 
 	/**
@@ -184,7 +256,18 @@ public class PathologyConfig {
 	 * configured
 	 */
 	public Concept getOrderablesConceptSet() {
-		String ref = StringUtils.trimToNull(administrationService.getGlobalProperty(GP_ORDERABLES));
+		return getConceptSet(GP_ORDERABLES);
+	}
+
+	/**
+	 * @return the concept set of the cytology tests, or null if none is configured
+	 */
+	public Concept getCytologyOrderablesConceptSet() {
+		return getConceptSet(GP_CYTOLOGY_ORDERABLES);
+	}
+
+	private Concept getConceptSet(String globalProperty) {
+		String ref = StringUtils.trimToNull(administrationService.getGlobalProperty(globalProperty));
 		if (ref == null) {
 			return null;
 		}
@@ -200,6 +283,22 @@ public class PathologyConfig {
 	 */
 	public String getResultSmsTemplate() {
 		return StringUtils.trimToNull(administrationService.getGlobalProperty(GP_RESULT_SMS_TEMPLATE));
+	}
+
+	/**
+	 * @return the SMS telling the patient their result of the given kind is available, or null to send none.  No SMS is
+	 * sent for a cytology result: only a pathology result has one.
+	 */
+	public String getResultSmsTemplate(PathologyCaseKind kind) {
+		return kind == PathologyCaseKind.CYTOLOGY ? null : getResultSmsTemplate();
+	}
+
+	/**
+	 * @return the lab test of the fluid cell count printed on the cytology report, or null if none is configured
+	 */
+	public Concept getCytologyCellCountTest() {
+		String ref = getValue(KEY_CYTOLOGY_CELL_COUNT_TEST);
+		return ref == null ? null : conceptService.getConceptByReference(ref);
 	}
 
 	/**
@@ -220,37 +319,83 @@ public class PathologyConfig {
 	 * @return the facility entered on the request form, which the queue shows as the hospital of origin
 	 */
 	public Concept getFacility() {
-		return getConcept(KEY_FACILITY);
+		return getFacility(PathologyCaseKind.PATHOLOGY);
+	}
+
+	public Concept getFacility(PathologyCaseKind kind) {
+		return getConcept(kind, KEY_FACILITY);
 	}
 
 	public Concept getHospitalOfOrigin() {
-		return getConcept(KEY_HOSPITAL_OF_ORIGIN);
+		return getHospitalOfOrigin(PathologyCaseKind.PATHOLOGY);
+	}
+
+	public Concept getHospitalOfOrigin(PathologyCaseKind kind) {
+		return getConcept(kind, KEY_HOSPITAL_OF_ORIGIN);
 	}
 
 	public Concept getHospitalOfOriginNonCoded() {
-		return getConcept(KEY_HOSPITAL_OF_ORIGIN_NON_CODED);
+		return getHospitalOfOriginNonCoded(PathologyCaseKind.PATHOLOGY);
+	}
+
+	public Concept getHospitalOfOriginNonCoded(PathologyCaseKind kind) {
+		return getConcept(kind, KEY_HOSPITAL_OF_ORIGIN_NON_CODED);
 	}
 
 	public Concept getSpecimen() {
-		return getConcept(KEY_SPECIMEN);
+		return getSpecimen(PathologyCaseKind.PATHOLOGY);
+	}
+
+	public Concept getSpecimen(PathologyCaseKind kind) {
+		return getConcept(kind, KEY_SPECIMEN);
 	}
 
 	public Concept getSpecimenNonCoded() {
-		return getConcept(KEY_SPECIMEN_NON_CODED);
+		return getSpecimenNonCoded(PathologyCaseKind.PATHOLOGY);
+	}
+
+	public Concept getSpecimenNonCoded(PathologyCaseKind kind) {
+		return getConcept(kind, KEY_SPECIMEN_NON_CODED);
 	}
 
 	public Concept getOtherTestsRequested() {
-		return getConcept(KEY_OTHER_TESTS_REQUESTED);
+		return getOtherTestsRequested(PathologyCaseKind.PATHOLOGY);
+	}
+
+	public Concept getOtherTestsRequested(PathologyCaseKind kind) {
+		return getConcept(kind, KEY_OTHER_TESTS_REQUESTED);
 	}
 
 	/**
 	 * @return the pathology tests that can be ordered, in the order of the concept set
 	 */
 	public Set<Concept> getOrderables() {
-		Concept conceptSet = getOrderablesConceptSet();
+		return getOrderables(PathologyCaseKind.PATHOLOGY);
+	}
+
+	/**
+	 * @return the tests of the given kind that can be ordered, in the order of their concept set
+	 */
+	public Set<Concept> getOrderables(PathologyCaseKind kind) {
+		Concept conceptSet = kind == PathologyCaseKind.CYTOLOGY ? getCytologyOrderablesConceptSet() : getOrderablesConceptSet();
 		if (conceptSet == null) {
 			return Collections.emptySet();
 		}
 		return new LinkedHashSet<Concept>(conceptSet.getSetMembers());
+	}
+
+	/**
+	 * @return CYTOLOGY if one of the tests is a cytology test, else PATHOLOGY
+	 */
+	public PathologyCaseKind getKind(Collection<? extends Order> orders) {
+		Set<Concept> cytologyTests = getOrderables(PathologyCaseKind.CYTOLOGY);
+		if (orders != null && !cytologyTests.isEmpty()) {
+			for (Order order : orders) {
+				if (cytologyTests.contains(order.getConcept())) {
+					return PathologyCaseKind.CYTOLOGY;
+				}
+			}
+		}
+		return PathologyCaseKind.PATHOLOGY;
 	}
 }

@@ -28,6 +28,11 @@ public class PathologyCase extends BaseOpenmrsData {
 	 */
 	private String accessionNumber;
 
+	/**
+	 * Histopathology or cytology, from the tests of the request when the lab received or rejected its specimen
+	 */
+	private PathologyCaseKind kind = PathologyCaseKind.PATHOLOGY;
+
 	private PathologyStatus status;
 
 	private String rejectionReason;

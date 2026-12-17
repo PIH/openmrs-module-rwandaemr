@@ -15,15 +15,18 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Generates pathology accession numbers, such as PT26-0001: the last two digits of the year and a sequence that starts
- * again each year.  The number has to fit on a glass slide.
+ * Generates pathology accession numbers, such as PT26-0001: the letters of the kind of case, the last two digits of the
+ * year and a sequence that starts again each year.  Cytology cases have their own sequence (CT26-0001).  The number has
+ * to fit on a glass slide.
  */
 @Component
 public class PathologyAccessionNumberGenerator {
 
 	public static final String GP_NEXT_SEQUENCE_VALUE = "rwandaemr.pathology.accessionNextSequenceValue";
 
-	public static final String PREFIX = "PT";
+	public static final String GP_CYTOLOGY_NEXT_SEQUENCE_VALUE = "rwandaemr.cytology.accessionNextSequenceValue";
+
+	public static final String PREFIX = PathologyCaseKind.PATHOLOGY.getAccessionPrefix();
 
 	private final DbSessionFactory dbSessionFactory;
 
@@ -38,16 +41,29 @@ public class PathologyAccessionNumberGenerator {
 	 */
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
 	public synchronized String next() {
+		return next(PathologyCaseKind.PATHOLOGY);
+	}
+
+	/**
+	 * @return the next accession number of the given kind of case, as {@link #next()}
+	 */
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public synchronized String next(PathologyCaseKind kind) {
 		String year = new SimpleDateFormat("yyyy", Locale.ENGLISH).format(new Date());
+		String property = getSequenceProperty(kind);
 		Session session = dbSessionFactory.getHibernateSessionFactory().getCurrentSession();
-		GlobalProperty gp = session.get(GlobalProperty.class, GP_NEXT_SEQUENCE_VALUE, LockOptions.UPGRADE);
+		GlobalProperty gp = session.get(GlobalProperty.class, property, LockOptions.UPGRADE);
 		if (gp == null) {
-			gp = new GlobalProperty(GP_NEXT_SEQUENCE_VALUE, "");
+			gp = new GlobalProperty(property, "");
 		}
-		int nextValue = getNextValue(gp.getPropertyValue(), year);
+		int nextValue = getNextValue(gp.getPropertyValue(), year, property);
 		gp.setPropertyValue(year + ":" + (nextValue + 1));
 		session.saveOrUpdate(gp);
-		return format(year, nextValue);
+		return format(kind, year, nextValue);
+	}
+
+	static String getSequenceProperty(PathologyCaseKind kind) {
+		return kind == PathologyCaseKind.CYTOLOGY ? GP_CYTOLOGY_NEXT_SEQUENCE_VALUE : GP_NEXT_SEQUENCE_VALUE;
 	}
 
 	/**
@@ -55,6 +71,10 @@ public class PathologyAccessionNumberGenerator {
 	 * in a new year.
 	 */
 	static int getNextValue(String storedValue, String year) {
+		return getNextValue(storedValue, year, GP_NEXT_SEQUENCE_VALUE);
+	}
+
+	private static int getNextValue(String storedValue, String year, String property) {
 		if (storedValue != null && storedValue.contains(":")) {
 			String[] parts = storedValue.split(":", 2);
 			if (parts[0].trim().equals(year)) {
@@ -63,7 +83,7 @@ public class PathologyAccessionNumberGenerator {
 				}
 				catch (NumberFormatException e) {
 					throw new APIException("Invalid value '" + storedValue + "' for global property named: "
-							+ GP_NEXT_SEQUENCE_VALUE, e);
+							+ property, e);
 				}
 			}
 		}
@@ -71,6 +91,10 @@ public class PathologyAccessionNumberGenerator {
 	}
 
 	static String format(String year, int sequenceValue) {
-		return PREFIX + year.substring(year.length() - 2) + "-" + String.format(Locale.ENGLISH, "%04d", sequenceValue);
+		return format(PathologyCaseKind.PATHOLOGY, year, sequenceValue);
+	}
+
+	static String format(PathologyCaseKind kind, String year, int sequenceValue) {
+		return kind.getAccessionPrefix() + year.substring(year.length() - 2) + "-" + String.format(Locale.ENGLISH, "%04d", sequenceValue);
 	}
 }

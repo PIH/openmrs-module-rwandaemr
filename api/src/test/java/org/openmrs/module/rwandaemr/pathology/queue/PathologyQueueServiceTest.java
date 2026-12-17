@@ -20,6 +20,7 @@ import org.openmrs.module.rwandaemr.billing.OrderPaymentLookup.OrderPayment;
 import org.openmrs.module.rwandaemr.billing.PaymentStatus;
 import org.openmrs.module.rwandaemr.pathology.PathologyCase;
 import org.openmrs.module.rwandaemr.pathology.PathologyCaseStatusChange;
+import org.openmrs.module.rwandaemr.pathology.PathologyCaseKind;
 import org.openmrs.module.rwandaemr.pathology.PathologyConfig;
 import org.openmrs.module.rwandaemr.pathology.PathologyStatus;
 
@@ -39,12 +40,14 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 public class PathologyQueueServiceTest {
 
 	private UserService userService;
+	private PathologyConfig pathologyConfig;
 	private PathologyQueueService service;
 	private Concept facility;
 	private Concept hospital;
@@ -62,7 +65,8 @@ public class PathologyQueueServiceTest {
 	@BeforeEach
 	public void setUp() {
 		userService = mock(UserService.class);
-		PathologyConfig pathologyConfig = mock(PathologyConfig.class);
+		pathologyConfig = mock(PathologyConfig.class);
+		when(pathologyConfig.getKind(any())).thenCallRealMethod();
 		service = new PathologyQueueService(null, null, userService, pathologyConfig, null, mock(RwandaEmrConfig.class), null);
 
 		hospital = concept(1, "Surgery facility");
@@ -71,14 +75,14 @@ public class PathologyQueueServiceTest {
 		specimenNonCoded = concept(4, "Specimen, non-coded");
 		otherTests = concept(5, "Tests ordered, non-coded");
 		facility = concept(6, "Facility");
-		when(pathologyConfig.getFacility()).thenReturn(facility);
-		when(pathologyConfig.getHospitalOfOrigin()).thenReturn(hospital);
-		when(pathologyConfig.getHospitalOfOriginNonCoded()).thenReturn(hospitalNonCoded);
-		when(pathologyConfig.getSpecimen()).thenReturn(specimen);
-		when(pathologyConfig.getSpecimenNonCoded()).thenReturn(specimenNonCoded);
-		when(pathologyConfig.getOtherTestsRequested()).thenReturn(otherTests);
+		when(pathologyConfig.getFacility(PathologyCaseKind.PATHOLOGY)).thenReturn(facility);
+		when(pathologyConfig.getHospitalOfOrigin(PathologyCaseKind.PATHOLOGY)).thenReturn(hospital);
+		when(pathologyConfig.getHospitalOfOriginNonCoded(PathologyCaseKind.PATHOLOGY)).thenReturn(hospitalNonCoded);
+		when(pathologyConfig.getSpecimen(PathologyCaseKind.PATHOLOGY)).thenReturn(specimen);
+		when(pathologyConfig.getSpecimenNonCoded(PathologyCaseKind.PATHOLOGY)).thenReturn(specimenNonCoded);
+		when(pathologyConfig.getOtherTestsRequested(PathologyCaseKind.PATHOLOGY)).thenReturn(otherTests);
 		surgeryDateQuestion = concept(40, "Date of surgery");
-		when(pathologyConfig.getSurgeryDate()).thenReturn(surgeryDateQuestion);
+		when(pathologyConfig.getSurgeryDate(PathologyCaseKind.PATHOLOGY)).thenReturn(surgeryDateQuestion);
 		// As configured for Butaro, in the order of the request form
 		Map<String, String> clinicalQuestions = new LinkedHashMap<String, String>();
 		clinicalQuestions.put("226ed7ad-b776-4b99-966d-fd818d3302c2", "Diagnosis");
@@ -86,13 +90,13 @@ public class PathologyQueueServiceTest {
 		clinicalQuestions.put("5523d50e-9532-440e-bff0-5697cf61e5fc", "Labs");
 		clinicalQuestions.put("3866b7eb-4d99-4bc0-a817-f7a644d444f2", "Radiology");
 		clinicalQuestions.put("9e74aa34-fc7e-4705-85d2-875818d2395d", "Operative findings");
-		when(pathologyConfig.getClinicalInformationQuestions()).thenReturn(clinicalQuestions);
+		when(pathologyConfig.getClinicalInformationQuestions(PathologyCaseKind.PATHOLOGY)).thenReturn(clinicalQuestions);
 		Map<String, String> specimenLetters = new HashMap<String, String>();
 		specimenLetters.put("a967b0ce-1f05-473e-9d6e-c38308b23e25", "A");
 		specimenLetters.put("ec714e68-d257-4319-aae7-76ae2ceb1f2c", "B");
 		specimenLetters.put("1ce6c679-c895-4007-815a-b778e462f526", "C");
 		specimenLetters.put("057c58a8-2623-4374-a288-c0d62d5b4318", "D");
-		when(pathologyConfig.getSpecimenGroupLetters()).thenReturn(specimenLetters);
+		when(pathologyConfig.getSpecimenGroupLetters(PathologyCaseKind.PATHOLOGY)).thenReturn(specimenLetters);
 		biopsy = concept(10, "Examination of a biopsy");
 		boneMarrow = concept(11, "Bone marrow aspirate and/or biopsy");
 
@@ -239,6 +243,34 @@ public class PathologyQueueServiceTest {
 		assertThat(row.getHospitalOfOrigin(), equalTo("Kirehe Hospital"));
 		assertThat(row.getOtherTestsRequested(), equalTo("Cytogenetics"));
 		assertThat(row.getSpecimens(), contains("A: Breast tissue", "D: Left axillary lymph node"));
+	}
+
+	@Test
+	public void shouldShowACytologyRequestWithItsSingleSpecimenAndTheLabNamesOfItsStatuses() throws Exception {
+		Concept fluidCytology = concept(50, "Cytopathology of body fluids");
+		when(pathologyConfig.getOrderables(PathologyCaseKind.CYTOLOGY)).thenReturn(Collections.singleton(fluidCytology));
+		Concept specimenSource = concept(51, "Specimen source");
+		Concept otherSource = concept(52, "Specimen source, non-coded");
+		when(pathologyConfig.getSpecimen(PathologyCaseKind.CYTOLOGY)).thenReturn(specimenSource);
+		when(pathologyConfig.getSpecimenNonCoded(PathologyCaseKind.CYTOLOGY)).thenReturn(otherSource);
+		encounter.addObs(obs(specimenSource, concept(53, "Pleural fluid"), null));
+		encounter.addObs(obs(otherSource, null, "Left"));
+		PathologyCase underReview = new PathologyCase();
+		underReview.setKind(PathologyCaseKind.CYTOLOGY);
+		underReview.setAccessionNumber("CT26-0001");
+		underReview.setStatus(PathologyStatus.SENT_FOR_REVIEW);
+
+		PathologyQueueRow ordered = toRow(Collections.singletonList(order(1, "ORD-1", fluidCytology)), null,
+				new HashMap<Integer, OrderPayment>());
+		PathologyQueueRow received = toRow(Collections.singletonList(order(2, "ORD-2", fluidCytology)), underReview,
+				new HashMap<Integer, OrderPayment>());
+
+		assertThat(ordered.getKind(), equalTo(PathologyCaseKind.CYTOLOGY));
+		assertThat(ordered.getSpecimens(), contains("Pleural fluid: Left"));
+		assertThat(received.getStatusLabel(), equalTo("Under review"));
+		// A pathology request is still a pathology request
+		assertThat(toRow(Collections.singletonList(order(3, "ORD-3", biopsy)), null,
+				new HashMap<Integer, OrderPayment>()).getKind(), equalTo(PathologyCaseKind.PATHOLOGY));
 	}
 
 	@Test

@@ -17,6 +17,15 @@ public class PathologyAccessionNumberGeneratorTest {
 	}
 
 	@Test
+	public void shouldNumberCytologyCasesWithTheirOwnLettersAndSequence() {
+		assertThat(PathologyAccessionNumberGenerator.format(PathologyCaseKind.CYTOLOGY, "2026", 1), equalTo("CT26-0001"));
+		assertThat(PathologyAccessionNumberGenerator.getSequenceProperty(PathologyCaseKind.CYTOLOGY),
+				equalTo("rwandaemr.cytology.accessionNextSequenceValue"));
+		assertThat(PathologyAccessionNumberGenerator.getSequenceProperty(PathologyCaseKind.PATHOLOGY),
+				equalTo("rwandaemr.pathology.accessionNextSequenceValue"));
+	}
+
+	@Test
 	public void shouldContinueTheSequenceWithinTheYear() {
 		assertThat(PathologyAccessionNumberGenerator.getNextValue("2026:42", "2026"), equalTo(42));
 	}

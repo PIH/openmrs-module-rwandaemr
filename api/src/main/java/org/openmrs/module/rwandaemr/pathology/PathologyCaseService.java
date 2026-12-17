@@ -25,6 +25,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.EnumSet;
 import java.util.List;
@@ -36,6 +37,9 @@ import java.util.Set;
  * additional stains and sending for review are recorded from the results saved on the pathology report, and a
  * pathologist signs the case out from the queue once its report is saved.  Each change sets the
  * fulfiller status of the orders, and receiving the specimen gives the case its accession number.
+ * <p>
+ * Cytology requests (see {@link PathologyCaseKind}) go through the same steps, fewer of them: saving the report puts the
+ * case under review, and a pathologist signs it out from the cytology queue.
  */
 @Component
 public class PathologyCaseService {
@@ -77,6 +81,27 @@ public class PathologyCaseService {
 	}
 
 	/**
+	 * @return the kind of the request: the kind of its case, or else the kind of its pathology tests, cancelled or not
+	 */
+	@Transactional(readOnly = true)
+	public PathologyCaseKind getKind(Encounter encounter) {
+		PathologyCase pathologyCase = encounter == null || encounter.getEncounterId() == null ? null : getCase(encounter);
+		if (pathologyCase != null && pathologyCase.getKind() != null) {
+			return pathologyCase.getKind();
+		}
+		List<Order> orders = new ArrayList<Order>();
+		OrderType pathologyOrderType = pathologyConfig.getPathologyOrderType();
+		if (encounter != null && pathologyOrderType != null) {
+			for (Order order : encounter.getOrders()) {
+				if (pathologyOrderType.equals(order.getOrderType()) && !Boolean.TRUE.equals(order.getVoided())) {
+					orders.add(order);
+				}
+			}
+		}
+		return pathologyConfig.getKind(orders);
+	}
+
+	/**
 	 * @return the case of the request, or null if the lab has not received or rejected its specimen yet
 	 */
 	@Transactional(readOnly = true)
@@ -102,16 +127,18 @@ public class PathologyCaseService {
 	public PathologyCase receive(Encounter encounter) {
 		checkPrivilege(PathologyConfig.PRIVILEGE_PROCESS_SPECIMENS);
 		List<TestOrder> orders = getOrdersToMove(encounter, PathologyStatus.RECEIVED);
+		PathologyCaseKind kind = getKind(encounter);
 		PathologyCase pathologyCase = getCase(encounter);
 		if (pathologyCase == null) {
 			pathologyCase = new PathologyCase();
 			pathologyCase.setEncounterId(encounter.getEncounterId());
 		}
-		pathologyCase.setAccessionNumber(accessionNumberGenerator.next());
+		pathologyCase.setKind(kind);
+		pathologyCase.setAccessionNumber(accessionNumberGenerator.next(kind));
 		pathologyCase.setStatus(PathologyStatus.RECEIVED);
 		caseRepository.saveCase(pathologyCase);
 		updateOrders(orders, pathologyCase, null);
-		log.info("Pathology specimen of encounter " + encounter.getEncounterId() + " received as "
+		log.info(kind + " specimen of encounter " + encounter.getEncounterId() + " received as "
 				+ pathologyCase.getAccessionNumber());
 		return pathologyCase;
 	}
@@ -120,7 +147,8 @@ public class PathologyCaseService {
 	 * Records the results saved on the pathology report of the case, and moves the case to each step the results show
 	 * was done: grossed, processed, additional stains, then sent for review.  A case never moves back, so results removed
 	 * from the report later leave the case where it is.  Results that need a step not recorded yet record it too: slides
-	 * are processed before stains or review.  Saving the report never signs the case out: see {@link #signOut}.
+	 * are processed before stains or review.  Saving the report of a cytology case puts it under review, whatever its
+	 * results.  Saving the report never signs the case out: see {@link #signOut}.
 	 * @param request the request encounter of the case
 	 * @param report the report encounter
 	 * @param stepsWithResults the steps the report has results for
@@ -145,8 +173,9 @@ public class PathologyCaseService {
 			throw new IllegalStateException("Case " + pathologyCase.getAccessionNumber() + " already has a pathology report");
 		}
 		List<TestOrder> orders = getActiveOrders(request);
-		for (PathologyStatus step : getStepsToRecord(stepsWithResults)) {
-			if (pathologyCase.getStatus().canMoveTo(step)) {
+		PathologyCaseKind kind = pathologyCase.getKind();
+		for (PathologyStatus step : getStepsToRecord(kind, stepsWithResults)) {
+			if (kind.canMove(pathologyCase.getStatus(), step)) {
 				pathologyCase.setStatus(step);
 				caseRepository.saveCase(pathologyCase);
 				updateOrders(orders, pathologyCase, null);
@@ -158,6 +187,13 @@ public class PathologyCaseService {
 	/**
 	 * @return the steps to record for the results of a report, in the order of the lab's work
 	 */
+	List<PathologyStatus> getStepsToRecord(PathologyCaseKind kind, Set<PathologyStatus> stepsWithResults) {
+		if (kind == PathologyCaseKind.CYTOLOGY) {
+			return Collections.singletonList(PathologyStatus.SENT_FOR_REVIEW);
+		}
+		return getStepsToRecord(stepsWithResults);
+	}
+
 	List<PathologyStatus> getStepsToRecord(Set<PathologyStatus> stepsWithResults) {
 		Set<PathologyStatus> steps = EnumSet.noneOf(PathologyStatus.class);
 		for (PathologyStatus step : stepsWithResults) {
@@ -187,7 +223,7 @@ public class PathologyCaseService {
 		pathologyCase.setStatus(PathologyStatus.SIGNED_OUT);
 		caseRepository.saveCase(pathologyCase);
 		updateOrders(orders, pathologyCase, null);
-		log.info("Pathology case " + pathologyCase.getAccessionNumber() + " signed out");
+		log.info(pathologyCase.getKind() + " case " + pathologyCase.getAccessionNumber() + " signed out");
 		notifyPatientOnceSignedOut(encounter.getEncounterId());
 		return pathologyCase;
 	}
@@ -221,7 +257,7 @@ public class PathologyCaseService {
 	public void notifyPatientOfResult(Integer encounterId) {
 		Encounter encounter = Context.getEncounterService().getEncounter(encounterId);
 		PathologyCase pathologyCase = encounter == null ? null : getCase(encounter);
-		String template = pathologyConfig.getResultSmsTemplate();
+		String template = pathologyCase == null ? null : pathologyConfig.getResultSmsTemplate(pathologyCase.getKind());
 		if (pathologyCase == null || pathologyCase.getStatus() != PathologyStatus.SIGNED_OUT
 				|| pathologyCase.getDatePatientNotified() != null || template == null) {
 			return;
@@ -304,6 +340,7 @@ public class PathologyCaseService {
 		if (pathologyCase == null) {
 			pathologyCase = new PathologyCase();
 			pathologyCase.setEncounterId(encounter.getEncounterId());
+			pathologyCase.setKind(getKind(encounter));
 		}
 		pathologyCase.setStatus(PathologyStatus.REJECTED);
 		pathologyCase.setRejectionReason(trimmedReason);
@@ -321,9 +358,10 @@ public class PathologyCaseService {
 			return "This request has no pathology tests ordered.";
 		}
 		PathologyStatus current = getStatus(encounter);
-		if (!current.canMoveTo(status)) {
-			return "A case that is " + current.getLabel().toLowerCase() + " cannot be moved to "
-					+ status.getLabel().toLowerCase() + ".";
+		PathologyCaseKind kind = getKind(encounter);
+		if (!kind.canMove(current, status)) {
+			return "A case that is " + kind.getStatusLabel(current).toLowerCase() + " cannot be moved to "
+					+ kind.getStatusLabel(status).toLowerCase() + ".";
 		}
 		return null;
 	}

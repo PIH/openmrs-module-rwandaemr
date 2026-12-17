@@ -20,6 +20,7 @@ import org.openmrs.module.rwandaemr.RwandaEmrConfig;
 import org.openmrs.module.rwandaemr.billing.OrderPaymentLookup;
 import org.openmrs.module.rwandaemr.billing.OrderPaymentLookup.OrderPayment;
 import org.openmrs.module.rwandaemr.pathology.PathologyCase;
+import org.openmrs.module.rwandaemr.pathology.PathologyCaseKind;
 import org.openmrs.module.rwandaemr.pathology.PathologyCaseRepository;
 import org.openmrs.module.rwandaemr.pathology.PathologyCaseStatusChange;
 import org.openmrs.module.rwandaemr.pathology.PathologyConfig;
@@ -42,7 +43,7 @@ import java.util.TreeMap;
 
 /**
  * Builds the pathology queue: the pathology requests made in a date range, with where each is in the lab and whether
- * its tests are paid
+ * its tests are paid.  The cytology queue is built the same way, from the requests whose tests are cytology tests.
  */
 @Component
 public class PathologyQueueService {
@@ -77,7 +78,21 @@ public class PathologyQueueService {
 	 */
 	@Transactional(readOnly = true)
 	public List<PathologyQueueRow> getQueue(Date fromDate, Date toDate, boolean includeCasesInLab) {
-		return toRows(getPathologyOrders(fromDate, toDate, includeCasesInLab));
+		return getQueue(PathologyCaseKind.PATHOLOGY, fromDate, toDate, includeCasesInLab);
+	}
+
+	/**
+	 * @return the queue of the given kind of requests, as {@link #getQueue(Date, Date, boolean)}
+	 */
+	@Transactional(readOnly = true)
+	public List<PathologyQueueRow> getQueue(PathologyCaseKind kind, Date fromDate, Date toDate, boolean includeCasesInLab) {
+		List<PathologyQueueRow> ret = new ArrayList<PathologyQueueRow>();
+		for (PathologyQueueRow row : toRows(getPathologyOrders(fromDate, toDate, includeCasesInLab))) {
+			if (row.getKind() == kind) {
+				ret.add(row);
+			}
+		}
+		return ret;
 	}
 
 	/**
@@ -125,7 +140,7 @@ public class PathologyQueueService {
 	}
 
 	/**
-	 * @return one row per pathology request of the patient, oldest first
+	 * @return one row per pathology or cytology request of the patient, oldest first
 	 */
 	@Transactional(readOnly = true)
 	public List<PathologyQueueRow> getRequests(Patient patient) {
@@ -219,6 +234,9 @@ public class PathologyQueueService {
 		PathologyQueueRow row = new PathologyQueueRow();
 		row.setEncounterId(encounter.getEncounterId());
 		row.setEncounterUuid(encounter.getUuid());
+		// The kind of the request is decided from all its tests, so that a request is never split between two queues
+		row.setKind(pathologyCase != null && pathologyCase.getKind() != null ? pathologyCase.getKind()
+				: pathologyConfig.getKind(requestOrders));
 		Date timeRequested = null;
 		Set<String> additionalInformation = new LinkedHashSet<String>();
 		for (TestOrder order : orders) {
@@ -281,15 +299,19 @@ public class PathologyQueueService {
 	 * done, or else where the request was entered.
 	 */
 	private void setRequestFormAnswers(PathologyQueueRow row, Encounter encounter) {
-		Concept facility = pathologyConfig.getFacility();
-		Concept hospital = pathologyConfig.getHospitalOfOrigin();
-		Concept hospitalNonCoded = pathologyConfig.getHospitalOfOriginNonCoded();
-		Concept specimen = pathologyConfig.getSpecimen();
-		Concept specimenNonCoded = pathologyConfig.getSpecimenNonCoded();
-		Concept otherTests = pathologyConfig.getOtherTestsRequested();
-		Concept surgeryDate = pathologyConfig.getSurgeryDate();
-		Map<String, String> clinicalQuestions = pathologyConfig.getClinicalInformationQuestions();
-		Map<String, String> specimenGroupLetters = pathologyConfig.getSpecimenGroupLetters();
+		PathologyCaseKind kind = row.getKind();
+		Concept facility = pathologyConfig.getFacility(kind);
+		Concept hospital = pathologyConfig.getHospitalOfOrigin(kind);
+		Concept hospitalNonCoded = pathologyConfig.getHospitalOfOriginNonCoded(kind);
+		Concept specimen = pathologyConfig.getSpecimen(kind);
+		Concept specimenNonCoded = pathologyConfig.getSpecimenNonCoded(kind);
+		Concept otherTests = pathologyConfig.getOtherTestsRequested(kind);
+		Concept surgeryDate = pathologyConfig.getSurgeryDate(kind);
+		Map<String, String> clinicalQuestions = pathologyConfig.getClinicalInformationQuestions(kind);
+		Map<String, String> specimenGroupLetters = pathologyConfig.getSpecimenGroupLetters(kind);
+		// A request form with a single specimen, such as the cytology request, asks for it outside of any group
+		String singleSpecimen = null;
+		String singleSpecimenText = null;
 		String facilityName = null;
 		String codedHospital = null;
 		String nonCodedHospital = null;
@@ -305,7 +327,9 @@ public class PathologyQueueService {
 				String answer = StringUtils.isNotBlank(obs.getValueText()) ? obs.getValueText().trim() :
 						obs.getValueCoded() != null ? getConceptName(obs.getValueCoded()) : null;
 				if (answer != null) {
-					clinicalInformation.put(concept.getUuid(), answer);
+					// A question with several answers, such as the clinical suspicion of the cytology request, is one line
+					String previous = clinicalInformation.get(concept.getUuid());
+					clinicalInformation.put(concept.getUuid(), previous == null ? answer : previous + ", " + answer);
 				}
 			}
 			else if (concept.equals(facility)) {
@@ -321,6 +345,12 @@ public class PathologyQueueService {
 			}
 			else if (concept.equals(hospitalNonCoded) && StringUtils.isNotBlank(obs.getValueText())) {
 				nonCodedHospital = obs.getValueText().trim();
+			}
+			else if (concept.equals(specimen) && obs.getValueCoded() != null) {
+				singleSpecimen = getConceptName(obs.getValueCoded());
+			}
+			else if (concept.equals(specimenNonCoded) && StringUtils.isNotBlank(obs.getValueText())) {
+				singleSpecimenText = obs.getValueText().trim();
 			}
 			else if (concept.equals(otherTests) && StringUtils.isNotBlank(obs.getValueText())) {
 				otherTestsRequested.add(obs.getValueText().trim());
@@ -344,6 +374,10 @@ public class PathologyQueueService {
 			}
 		}
 		row.getSpecimens().addAll(specimens.values());
+		if (singleSpecimen != null || singleSpecimenText != null) {
+			row.getSpecimens().add(singleSpecimen == null ? singleSpecimenText : singleSpecimenText == null ? singleSpecimen
+					: singleSpecimen + ": " + singleSpecimenText);
+		}
 		String fromForm = facilityName != null ? facilityName : nonCodedHospital != null ? nonCodedHospital : codedHospital;
 		row.setHospitalOfOrigin(fromForm != null ? fromForm : row.getRequestingDepartment());
 		row.setOtherTestsRequested(otherTestsRequested.isEmpty() ? null : StringUtils.join(otherTestsRequested, "; "));
@@ -396,6 +430,10 @@ public class PathologyQueueService {
 	}
 
 	private String getConceptName(Concept concept) {
+		String shortName = PathologyConfig.getShortNameOfPrefixedConcept(concept);
+		if (shortName != null) {
+			return shortName;
+		}
 		if (concept.getFullySpecifiedName(Locale.ENGLISH) != null) {
 			return concept.getFullySpecifiedName(Locale.ENGLISH).getName();
 		}

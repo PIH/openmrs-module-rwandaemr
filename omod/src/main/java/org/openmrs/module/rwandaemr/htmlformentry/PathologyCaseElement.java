@@ -20,6 +20,7 @@ import org.openmrs.module.htmlformentry.widget.DropdownWidget;
 import org.openmrs.module.htmlformentry.widget.ErrorWidget;
 import org.openmrs.module.htmlformentry.widget.Option;
 import org.openmrs.module.rwandaemr.pathology.PathologyCase;
+import org.openmrs.module.rwandaemr.pathology.PathologyCaseKind;
 import org.openmrs.module.rwandaemr.pathology.PathologyCaseRepository;
 import org.openmrs.module.rwandaemr.pathology.PathologyCaseService;
 import org.openmrs.module.rwandaemr.pathology.PathologyConfig;
@@ -49,6 +50,10 @@ import java.util.Set;
  * </pre>
  * Saving the report never signs the case out: a pathologist signs it out from the pathology queue.  A signedOutConcepts
  * attribute is ignored.
+ * <p>
+ * A cytology report has kind="CYTOLOGY": it reports on cytology cases only, and saving it puts the case under review,
+ * so it needs no step attributes.  Without the attribute, the report is a pathology report and reports on pathology
+ * cases only.
  * Each attribute lists concepts by uuid, mapping or id, separated by commas.  A report opened from the pathology queue
  * chooses its case from the pathologyRequestId parameter of the page.  A report of a specimen examined elsewhere is not a
  * case of the lab, and is saved without one.
@@ -112,7 +117,13 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 	 */
 	private final boolean locked;
 
+	/**
+	 * The kind of cases the report is for
+	 */
+	private final PathologyCaseKind kind;
+
 	public PathologyCaseElement(FormEntryContext context, Map<String, String> parameters) {
+		kind = PathologyCaseKind.fromName(parameters.get("kind"));
 		for (Map.Entry<String, PathologyStatus> attribute : STEP_ATTRIBUTES.entrySet()) {
 			resultsOfSteps.put(attribute.getValue(), getConcepts(parameters, attribute.getKey()));
 		}
@@ -122,12 +133,10 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 				fieldsToFill.put(attribute.getValue(), fieldId);
 			}
 		}
-		Encounter existing = context.getExistingEncounter();
-		linkedCase = existing == null || existing.getEncounterId() == null ? null :
-				getCaseRepository().getCaseByReport(existing.getEncounterId());
+		linkedCase = getLinkedCase(context);
 		locked = linkedCase != null && linkedCase.getStatus() == PathologyStatus.SIGNED_OUT
 				&& !Context.hasPrivilege(PathologyConfig.PRIVILEGE_SIGN_OUT);
-		for (PathologyCase pathologyCase : getCasesToChoose(context.getExistingPatient())) {
+		for (PathologyCase pathologyCase : getCasesToChoose(linkedCase, context.getExistingPatient(), kind)) {
 			caseLabels.put(pathologyCase.getEncounterId().toString(), getLabel(pathologyCase));
 		}
 		if (!fieldsToFill.isEmpty() && !caseLabels.isEmpty() && FormEntryContext.Mode.VIEW != context.getMode()) {
@@ -209,9 +218,19 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 	}
 
 	/**
-	 * @return the case the report was saved for, or else the patient's cases in the lab that have no report yet
+	 * @return the case the report is being viewed or edited for, or null for a new report
 	 */
-	private List<PathologyCase> getCasesToChoose(Patient patient) {
+	static PathologyCase getLinkedCase(FormEntryContext context) {
+		Encounter existing = context.getExistingEncounter();
+		return existing == null || existing.getEncounterId() == null ? null :
+				getCaseRepository().getCaseByReport(existing.getEncounterId());
+	}
+
+	/**
+	 * @return the case the report was saved for, or else the patient's cases of the kind in the lab that have no report
+	 * yet
+	 */
+	static List<PathologyCase> getCasesToChoose(PathologyCase linkedCase, Patient patient, PathologyCaseKind kind) {
 		List<PathologyCase> ret = new ArrayList<PathologyCase>();
 		if (linkedCase != null) {
 			ret.add(linkedCase);
@@ -221,7 +240,8 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 			return ret;
 		}
 		for (PathologyCase pathologyCase : getCaseRepository().getCasesOfPatient(patient.getPatientId())) {
-			if (pathologyCase.getStatus().isInLab() && pathologyCase.getReportEncounterId() == null) {
+			if (pathologyCase.getKind() == kind && pathologyCase.getStatus().isInLab()
+					&& pathologyCase.getReportEncounterId() == null) {
 				ret.add(pathologyCase);
 			}
 		}
@@ -269,7 +289,7 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 			tests.add(order.getConcept().getDisplayString());
 		}
 		return StringUtils.defaultString(pathologyCase.getAccessionNumber()) + " - " + StringUtils.join(tests, ", ")
-				+ " (" + pathologyCase.getStatus().getLabel() + ")";
+				+ " (" + pathologyCase.getKind().getStatusLabel(pathologyCase.getStatus()) + ")";
 	}
 
 	/**
@@ -292,7 +312,7 @@ public class PathologyCaseElement implements HtmlGeneratorElement, FormSubmissio
 		return ret;
 	}
 
-	private PathologyCaseRepository getCaseRepository() {
+	private static PathologyCaseRepository getCaseRepository() {
 		return Context.getRegisteredComponents(PathologyCaseRepository.class).get(0);
 	}
 

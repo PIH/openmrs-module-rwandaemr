@@ -10,10 +10,12 @@ import org.openmrs.User;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.rwandaemr.RwandaEmrConfig;
 import org.openmrs.module.rwandaemr.pathology.PathologyCase;
+import org.openmrs.module.rwandaemr.pathology.PathologyCaseKind;
 import org.openmrs.module.rwandaemr.pathology.PathologyCaseRepository;
 import org.openmrs.module.rwandaemr.pathology.PathologyCaseStatusChange;
 import org.openmrs.module.rwandaemr.pathology.PathologyConfig;
 import org.openmrs.module.rwandaemr.pathology.PathologyStatus;
+import org.openmrs.ui.framework.UiUtils;
 import org.openmrs.ui.framework.annotation.SpringBean;
 import org.openmrs.ui.framework.page.PageModel;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -38,11 +40,12 @@ public class PathologyReportPrintPageController {
 			"organSystem", "organ", "specimenDetail", "procedure", "grossDescription", "additionalStains",
 			"microscopicExamination", "conclusion", "comment" };
 
-	public void get(PageModel model,
+	public String get(PageModel model,
 					@RequestParam(value = "request") String requestRef,
 					@SpringBean PathologyCaseRepository caseRepository,
 					@SpringBean PathologyConfig pathologyConfig,
-					@SpringBean RwandaEmrConfig rwandaEmrConfig) {
+					@SpringBean RwandaEmrConfig rwandaEmrConfig,
+					UiUtils ui) {
 
 		boolean authorized = Context.hasPrivilege(PathologyConfig.PRIVILEGE_VIEW_QUEUE)
 				|| Context.hasPrivilege(PathologyConfig.PRIVILEGE_PATIENT_ORDERS)
@@ -51,21 +54,26 @@ public class PathologyReportPrintPageController {
 		model.addAttribute("authorized", authorized);
 		model.addAttribute("error", null);
 		if (!authorized) {
-			return;
+			return null;
 		}
 
 		Encounter request = getEncounter(requestRef);
 		PathologyCase pathologyCase = request == null ? null : caseRepository.getCase(request.getEncounterId());
+		// A cytology report has a layout of its own
+		if (pathologyCase != null && pathologyCase.getKind() == PathologyCaseKind.CYTOLOGY) {
+			return "redirect:" + ui.pageLink("rwandaemr", "pathology/cytologyReportPrint",
+					Collections.<String, Object>singletonMap("request", request.getUuid()));
+		}
 		Encounter report = pathologyCase == null || pathologyCase.getReportEncounterId() == null ? null :
 				Context.getEncounterService().getEncounter(pathologyCase.getReportEncounterId());
 		if (report == null || report.getVoided()) {
 			model.addAttribute("error", "There is no report for this pathology request yet.");
-			return;
+			return null;
 		}
 		// Only the final report leaves the lab
 		if (pathologyCase.getStatus() != PathologyStatus.SIGNED_OUT) {
 			model.addAttribute("error", "This report is not signed out yet. Only a signed out report can be printed.");
-			return;
+			return null;
 		}
 
 		Patient patient = report.getPatient();
@@ -117,12 +125,13 @@ public class PathologyReportPrintPageController {
 		model.addAttribute("signoutDate", signedOutOn);
 		model.addAttribute("validatedOn", signedOutOn);
 		model.addAttribute("printedOn", new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.ENGLISH).format(new Date()));
+		return null;
 	}
 
 	/**
 	 * @return the request encounter, given by id or uuid
 	 */
-	private Encounter getEncounter(String ref) {
+	static Encounter getEncounter(String ref) {
 		ref = StringUtils.trimToNull(ref);
 		if (ref == null) {
 			return null;
@@ -131,7 +140,7 @@ public class PathologyReportPrintPageController {
 				Context.getEncounterService().getEncounterByUuid(ref);
 	}
 
-	private String getPrimaryCareId(Patient patient, RwandaEmrConfig rwandaEmrConfig) {
+	static String getPrimaryCareId(Patient patient, RwandaEmrConfig rwandaEmrConfig) {
 		PatientIdentifier identifier = rwandaEmrConfig.getPrimaryCareIdentifierType() == null ? null :
 				patient.getPatientIdentifier(rwandaEmrConfig.getPrimaryCareIdentifierType());
 		if (identifier == null) {
@@ -154,7 +163,8 @@ public class PathologyReportPrintPageController {
 			}
 			String value;
 			if (obs.getValueCoded() != null) {
-				value = obs.getValueCoded().getDisplayString();
+				String shortName = PathologyConfig.getShortNameOfPrefixedConcept(obs.getValueCoded());
+				value = shortName != null ? shortName : obs.getValueCoded().getDisplayString();
 			}
 			else if (obs.getValueDatetime() != null) {
 				value = format(obs.getValueDatetime());
